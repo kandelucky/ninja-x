@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="pl" data-theme="dojo" class="h-full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Ninja 10</title>
+<!-- installable on a phone: manifest + icons; sw.js keeps an offline copy -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#211d52">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Ninja 10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="stylesheet" href="lib/daisyui.css">
+<link rel="stylesheet" href="lib/daisyui-themes.css">
+<link rel="stylesheet" href="theme-milioni.css">
+<script src="lib/tailwind.js"></script>
+<script src="sim-bridge.js"></script>
+<style type="text/tailwindcss">
+  /* Register daisyUI colours with Tailwind, otherwise opacity variants like text-base-content/60 do not exist.
+     Keep this block first; an @apply of an unknown class stops ALL Tailwind on the page. */
+  @theme reference {
+    --color-base-100: var(--color-base-100); --color-base-200: var(--color-base-200); --color-base-300: var(--color-base-300);
+    --color-base-content: var(--color-base-content);
+    --color-primary: var(--color-primary); --color-primary-content: var(--color-primary-content);
+    --color-secondary: var(--color-secondary); --color-secondary-content: var(--color-secondary-content);
+    --color-accent: var(--color-accent); --color-accent-content: var(--color-accent-content);
+    --color-neutral: var(--color-neutral); --color-neutral-content: var(--color-neutral-content);
+    --color-info: var(--color-info); --color-success: var(--color-success);
+    --color-warning: var(--color-warning); --color-error: var(--color-error);
+  }
+  /* Screens: exactly one visible at a time */
+  #app > section { display: none; }
+  #app > section.on { display: flex; }
+  /* print screen: the real A4 sheet (794 × 1123 px = 210 × 297 mm) scaled into #prPv — page 1 shows, both print */
+  #prPv { position: relative; overflow: hidden; border-radius: 4px; background: #fff; box-shadow: 0 3px 14px rgba(0,0,0,.5); flex: none; }
+  #prPv iframe { position: absolute; left: 0; top: 0; width: 794px; height: 1123px; border: 0; transform-origin: 0 0; pointer-events: none; }
+
+  /* Friends table: 5 columns x 2 rows, column k = the pair k | 10−k (1|9 … 5|5).
+     Only the pair being talked about shows its numbers; every other cell stays empty (Lasha 2026-10-25:
+     the ninja takes different friends on each job). .a / .b = the friend's colour, as in the equation.
+     Unlayered CSS beats Tailwind's .hidden, so hide the table's wrapper, never the table itself. */
+  .tf { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: min(78vw, 300px); }
+  .tf > i { aspect-ratio: 1; border-radius: 10px; border: 2px solid var(--color-base-300);
+            display: flex; align-items: center; justify-content: center;
+            font-style: normal; font-weight: 700; font-size: 1.9rem; }
+  .tf > i.a { color: var(--color-primary); border-color: var(--color-primary); }
+  .tf > i.b { color: var(--color-accent); border-color: var(--color-accent); }
+  .ca { color: var(--color-primary); }
+  .cb { color: var(--color-accent); }
+  /* Theme swatch: the inner .sw carries data-theme, so its dots are painted in that theme;
+     the outer button stays in the page theme and draws the "current" ring.
+     6 themes = two rows of 3: 34 px each (was 3rem, spilling over its 40 px button) — two rows of the old size made ⚙️
+     scroll by 10 px on a 360 × 750 phone (Lasha 2026-10-27, picked „A"). */
+  .swb { border-radius: 14px; padding: 0; height: 34px; }
+  .swb.cur { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+  .sw { display: flex; gap: 4px; justify-content: center; align-items: center; height: 100%; border-radius: 12px;
+        background: var(--color-base-100); border: 2px solid var(--color-base-300); }
+  .sw > i { width: 14px; height: 14px; border-radius: 50%; }
+  /* the empty slot the child fills in; .full = the answer in it, the line hidden but its 5 px kept (no jump) */
+  .slot { display: inline-block; min-width: 1.1em; border-bottom: 5px solid currentColor; text-align: center; }
+  .slot.full { border-bottom-color: transparent; }
+  /* „Większe, mniejsze, równe": the empty circle between the two sides, the sign goes in it; .full = the sign in it,
+     the ring hidden but its size kept (no jump). The card is a little smaller (#dQ.cmpq): „10 − 3 ◯ 10 − 4" is wider
+     than any other card and must fit a 360 px phone */
+  .cmpo { display: inline-flex; align-items: center; justify-content: center; width: 1.2em; height: 1.2em; margin: 0 .1em;
+          border: 5px solid currentColor; border-radius: 50%; line-height: 1; }
+  .cmpo.full { border-color: transparent; }
+  #dQ.cmpq { font-size: 2.5rem; line-height: 1.2; }
+  /* „< = >" within 20 „20 − 15 ◯ 10 + 10" has two digits more than „10 − 3 ◯ 10 − 4": smaller again (Lasha 2026-10-27,
+     „both numbers up to 20" over „the second one a digit") */
+  #dQ.cmpq.c20q { font-size: 2rem; }
+  /* the long chains within 20 „18 − 7 + 9 = ▢▢" are one size smaller (text-4xl), on the card and on the wrong-answer
+     sheet: at text-5xl they were 359 px on a 360 px phone (Lasha „yes", 2026-10-26). The pinned hint is in em, so it
+     follows. „Within 1000"'s cards too: „1000 − 300 = ▢00" has three digits more than „100 − 30 = ▢0" (est. ~300 px
+     at text-5xl) */
+  #dQ.l20q, #dEq.l20q { font-size: 2.25rem; line-height: 2.5rem; }
+  /* „Ile jeszcze odjąć?" „13 − 5 = 13 − 3 − ▢" (Lasha 2026-10-27) is wider still (est. ~300 px at 2 rem, not measured):
+     2 rem on the card and the sheet, one step smaller in the „?" window (its box is narrower than the drill's column) */
+  #dQ.s20q, #dEq.s20q { font-size: 2rem; line-height: 2.5rem; }
+  #raEq.s20q { font-size: 1.875rem; }
+  /* within 1000's „520 − 50 = 520 − 20 − ▢0" has five characters more again (est. ~380 px at 2 rem, not measured) */
+  #dQ.s20q.l20q, #dEq.s20q.l20q { font-size: 1.625rem; }
+  #raEq.s20q.l20q { font-size: 1.5rem; }
+  /* the exam's wrong answer: no sheet, no right answer — the card shakes once in red */
+  .xNo { color: var(--color-error); animation: xNo .45s; }
+  @keyframes xNo { 0%, 100% { transform: none; } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); }
+                   60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
+  /* „+75" after a correct answer pops up next to the feedback line */
+  .pop { display: inline-block; animation: pop .6s ease-out; }
+  @keyframes pop { 0% { transform: translateY(10px) scale(.5); opacity: 0; } 40% { transform: translateY(-4px) scale(1.2); opacity: 1; }
+                   100% { transform: none; opacity: 1; } }
+  /* home: the child's name on a ribbon at the ninja's feet, in the ninja's own sticker style (dark outline, white
+     border) and its headband colour — set in drawName() (Lasha picked „C · name sticker" 2026-10-25).
+     A tap opens ⚙️, where the name changes (Lasha 2026-10-25); it gives a little under the finger like a .btn */
+  .tag { display: inline-block; max-width: 100%; padding: 4px 18px; border-radius: 14px; border: 3px solid #1d1b2e;
+         box-shadow: 0 0 0 3.5px #fff, 0 4px 0 3.5px rgba(0,0,0,.25); color: #fff; font-weight: 800;
+         text-shadow: 0 2px 0 rgba(0,0,0,.25); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+         transform: rotate(-3deg); transition: transform .1s; }
+  .tag:active { transform: rotate(-3deg) scale(.94); }
+  /* result screen (Lasha picked „A · two tiles" 2026-10-25): „now" | „record". #res gets .rBeat the moment the
+     counting score passes the OLD record (a first record: when the count ends) → the old number is struck out and
+     dims, „now" lights up, the gold sticker pops, throwing stars fly out of „now". */
+  .tag.gold { background: var(--color-warning); color: var(--color-warning-content); text-shadow: none; }
+  .tag.rPop { transform: scale(0) rotate(-3deg); }
+  #res.rBeat .tag.rPop { animation: recPop .5s cubic-bezier(.3, 1.7, .5, 1) forwards; }
+  @keyframes recPop { 0% { transform: scale(0) rotate(-3deg); } 100% { transform: scale(1) rotate(-3deg); } }
+  .rStrike { position: relative; display: inline-block; }
+  .rStrike::after { content: ""; position: absolute; left: -8%; top: 50%; height: 5px; width: 0; border-radius: 3px;
+                    background: var(--color-warning); transform: rotate(-14deg); transform-origin: left; transition: width .35s ease-out; }
+  #res.rBeat .rStrike::after { width: 116%; }
+  .rOld { transition: opacity .4s; }
+  #res.rBeat .rOld { opacity: .5; }
+  .rGlow { transition: box-shadow .4s, border-color .4s; }
+  #res.rBeat .rGlow { border-color: var(--color-warning);
+                      box-shadow: 0 0 0 3px var(--color-warning), 0 0 26px color-mix(in oklab, var(--color-warning) 55%, transparent); }
+  .rBs { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; pointer-events: none; z-index: 20;
+         animation: recBs .95s ease-out forwards; }
+  .rBs svg { width: 100%; height: 100%; display: block; }
+  @keyframes recBs { 0% { transform: translate(0, 0) rotate(0) scale(.3); opacity: 1; }
+                     100% { transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(1); opacity: 0; } }
+
+  /* Wrong answer: a sheet slides up over the keypad and lands with a small bounce; „next" slides it back down
+     (Lasha picked „A · sheet from below" 2026-10-25). Plain base colours — the only red is the small X beside
+     the child's number (a red window was „too red, scary"; no strike-through). Inside: the circle pops and
+     shakes „no", the X pops, then the right pair pops in one friend at a time. */
+  /* „Bez czasu" (calm): no bar, no score — their places kept, so the card sits where it does with the clock */
+  #drill.calm #barTrack, #drill.calm #dScore { visibility: hidden; }
+  .win { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: none; text-align: center;
+         padding: 46px 16px 22px; border-radius: 28px 28px 0 0;
+         border: 2px solid var(--color-base-300); border-bottom: 0; background: var(--color-base-200);
+         box-shadow: 0 -4px 20px #0004; }
+  .win.on { display: block; animation: winIn .55s cubic-bezier(.3, 1.3, .6, 1) both; }
+  .win.on.off { animation: winOut .3s ease-in both; }
+  .win.on.off * { animation: none !important; }
+  .win .tf { margin: 0 auto 16px; }
+  .wb { position: absolute; left: 50%; top: 0; width: 64px; height: 64px; border-radius: 50%; transform: translate(-50%, -50%);
+        display: grid; place-items: center; font-size: 32px; font-weight: 800; color: var(--color-base-content);
+        background: var(--color-base-100); border: 3px solid var(--color-base-300); box-shadow: 0 4px 12px #0004; }
+  .wn { line-height: 1; }
+  .wx { position: absolute; right: -22px; top: -2px; width: 22px; height: 22px; }
+  .wx::before, .wx::after { content: ""; position: absolute; left: 0; top: 9px; width: 22px; height: 5px; border-radius: 3px;
+                            background: var(--color-error); }
+  .wx::before { transform: rotate(45deg); }
+  .wx::after { transform: rotate(-45deg); }
+  .win.on .wb { animation: wbPop .45s .3s cubic-bezier(.3, 1.6, .6, 1) both, wbNo .45s .7s ease; }
+  .win.on .wx { animation: xPop .35s .7s cubic-bezier(.3, 1.6, .6, 1) both; }
+  .win.on .tf > i.a { animation: cellPop .4s .45s cubic-bezier(.3, 1.6, .6, 1) both; }
+  .win.on .tf > i.b { animation: cellPop .4s .6s cubic-bezier(.3, 1.6, .6, 1) both; }
+  /* the plain drill's sheet: the right sum instead of the table, popping in where the pair would */
+  .weq { margin: 0 0 16px; }
+  /* step 5's sheet: „38 − 20 = 18" / „18 − 1 = 17" in a grid (the numbers line up), row 1 pops in at 1 s, row 2 at 2 s
+     (Lasha picked speed 1 of three, 2026-10-27) — counted from the sheet opening, so they start over with it */
+  .stp { display: grid; grid-template-columns: repeat(5, auto); justify-content: center; column-gap: .3em; row-gap: .15em;
+         font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; white-space: nowrap; }
+  .stp > * { text-align: right; }
+  .stp .p { color: var(--color-primary); } .stp .a { color: var(--color-accent); }
+  .win.on .stp > * { animation: rowIn .45s 1s cubic-bezier(.3, 1.5, .6, 1) both; }
+  .win.on .stp > .r2 { animation-delay: 2s; }
+  @keyframes rowIn { from { opacity: 0; transform: translateY(14px) scale(.7); } to { opacity: 1; transform: none; } }
+  .win.on .weq { animation: cellPop .4s .45s cubic-bezier(.3, 1.6, .6, 1) both; }
+  /* plain „2 + 7" (the small one first): the easy order „7 + 2" under the task, in a dashed warning-colour frame
+     (Lasha picked „B · hint below" in swap.tmp.html, 2026-10-25) — there at once with the card, and pale */
+  .swh, .pin .fst::after { display: inline-block; padding: 2px 16px; border-radius: 14px; border: 3px dashed var(--color-warning);
+         color: var(--color-warning); opacity: .45; }
+  /* the long drill: the same frame with the chain's first step „3 + 2", right under that step, not centred
+     (Lasha 2026-10-26). A ::after, so the hint is no part of the card's text (the answer log reads it). Sized in em
+     of the card: under the drill's text-5xl it is text-3xl 1 rem below; ⚙️'s example window draws it smaller */
+  .pin .fst { position: relative; }
+  .pin .fst::after { content: attr(data-h); position: absolute; left: 50%; top: calc(100% + .53em);
+                     transform: translateX(-50%); font-size: .625em; line-height: 1.2; }
+  /* „Przez 10" (+ and −): the second number splits into two branches — „7" → 5 and 2 (Lasha picked C in
+     hint3.tmp.html, 2026-10-26; „5 + 2" under a subtraction confused, „5 potem 2" was too long). No frame: the
+     branches are two gradient strokes along the ::after's top, the two parts justified to its edges under them —
+     still a pseudo-element, so the card's text stays clean */
+  .pin .fst.tr::after { top: 100%; width: 2em; padding: .8em 0 0; border: 0; border-radius: 0; opacity: .6;
+    white-space: normal; text-align: justify; text-align-last: justify;
+    --br: transparent calc(50% - 2.5px), var(--color-warning) calc(50% - 1.5px), var(--color-warning) calc(50% + 1.5px),
+          transparent calc(50% + 2.5px);
+    background: linear-gradient(to top left, var(--br)) left .3em top .1em / calc(50% - .3em) .65em no-repeat,
+                linear-gradient(to top right, var(--br)) right .3em top .1em / calc(50% - .3em) .65em no-repeat; }
+  /* „Przez 10"'s wrong-answer sheet: the solved card keeps its hint under the 8 — room for it above „Dalej" */
+  .weq.pin { margin-bottom: 2em; }
+  /* „Przez 10"'s wrong-answer sheet: the number line from the rule-5 demo (rule5.tmp.html) — two jumps drawn in turn,
+     a → 10 (primary) → the sum (accent), the end number showing when jump 2 lands */
+  .nl { --d: .2s; display: block; max-width: 100%; height: auto; margin: 0 auto; color: var(--color-base-content); }
+  .win .nl { --d: .6s; margin-bottom: 16px; }
+  .nl text { font-weight: 700; text-anchor: middle; fill: currentColor; }
+  .nl text.mid { opacity: .55; }
+  .nl .tk { stroke: currentColor; stroke-width: 2; opacity: .35; }
+  .nl .ax { stroke: currentColor; stroke-width: 3; opacity: .45; stroke-linecap: round; }
+  .nl .dt { fill: currentColor; }
+  .nl .j { fill: none; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+  .nl .j1 { stroke: var(--color-primary); animation: nlDraw .45s var(--d) ease-out both; }
+  .nl .j2 { stroke: var(--color-accent); animation: nlDraw .45s calc(var(--d) + .7s) ease-out both; }
+  .nl .l1 { fill: var(--color-primary); animation: nlFade .25s calc(var(--d) + .3s) both; }
+  .nl .l2 { fill: var(--color-accent); animation: nlFade .25s calc(var(--d) + 1s) both; }
+  .nl .ten { fill: var(--color-primary); }
+  .nl .end { fill: var(--color-accent); animation: nlFade .25s calc(var(--d) + 1.1s) both; }
+  @keyframes nlDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes nlFade { from { opacity: 0; } to { opacity: 1; } }
+  /* „W zakresie 20" — the „10" scene (Lasha picked C2 in anim10.tmp.html, 2026-10-26): the ninja „10" = two big digits
+     in the suit colour with a white outline, the headband a stripe through them — a whole 10 on its own. The friend's
+     digit (accent) sits on the „0" on a patch of the screen's own background (--seat), so the „0" stays under it. */
+  .tst { position: relative; height: 128px; overflow: hidden; flex: none; }
+  .tst > * { position: absolute; top: 0; height: 128px; font: 900 112px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .n10 { left: calc(50% - 96px); width: 192px; }
+  .n10 > * { position: absolute; top: 0; width: 80px; height: 128px; display: flex; align-items: center; justify-content: center;
+             text-decoration: none; color: transparent;
+             background: linear-gradient(#2b2a3f 31%, var(--band) 31% 42%, #2b2a3f 42%); -webkit-background-clip: text; background-clip: text;
+             filter: drop-shadow(3px 0 #fff) drop-shadow(-3px 0 #fff) drop-shadow(0 3px #fff) drop-shadow(0 -3px #fff); }
+  .n10 b { left: 20px; } .n10 u { left: 92px; }
+  .dg { left: calc(50% - 4px); width: 80px; display: flex; align-items: center; justify-content: center;
+        background: var(--seat, var(--color-base-100)); color: var(--color-accent); }
+  .win { --seat: var(--color-base-200); }
+  /* the two answer slots of „10 + 3 = ▢▢": one digit wide each, so the answer reads „13", not „1 3"; a small gap
+     keeps the two lines apart */
+  .tans > .slot { min-width: .62em; margin: 0 .04em; }
+  .p0 { font-style: normal; opacity: .3; }   /* the pale „0" the „10" key leaves for the next digit to cover */
+  .slot.fill { animation: cellPop .3s cubic-bezier(.3, 1.6, .6, 1) both; }
+  #pad { transition: opacity .25s; }
+  /* the keys' height follows the screen's: 64px from an 800px-tall screen up, down to 48px on a small one (Lasha
+     2026-10-27, 360×640: „the keys are too tall"); the „> = <" keys the same way, 96px down to 64px */
+  #pad .pd { height: clamp(48px, 8vh, 64px); }
+  #pad .ps { height: clamp(64px, 12vh, 96px); }
+  /* the ninja's head on the „10" key, peeking over its top-right corner (Lasha picked B in key10.tmp.html) */
+  #pad10 .nc { position: absolute; top: -14px; right: -8px; transform: rotate(12deg); pointer-events: none; }
+  #pad.dim { opacity: .2; pointer-events: none; }
+  /* a drill's „?" in the menus: a faint „?" inside its button's top-right corner, no circle — the white circles half
+     outside the corners stood out too much (Lasha 2026-10-26, picked B) */
+  .hq { position: absolute; top: 2px; right: 2px; z-index: 2; }
+  /* x/÷ menu „B" (Lasha 2026-11-26): small tiles, the picked one outlined; ⭐ in the corner once memorized */
+  .xt.sel { outline: 4px solid var(--color-base-content); outline-offset: 2px; }
+  .xt .xst { position: absolute; top: 2px; right: 5px; font-size: .75rem; line-height: 1; }
+  .hqt { position: absolute; top: 2px; left: 2px; z-index: 2; }   /* the 🏆 on a drill's button: its top 10 (Ninja-x) */
+  /* a drill's menu button (.rec): its name above, the record on a darker band along the bottom — „🏆 640" left,
+     ☆ → ⭐ right once memorized (Lasha picked „E" in records.tmp.html, 2026-10-26; was „🏆 Rekord: 640 · ✓").
+     The band is painted from the button's text colour, so it reads on every theme. .big = the exam */
+  .btn.rec { padding: 0; gap: 0; overflow: hidden; align-items: stretch; }
+  .rec .nm { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px 6px 6px; }
+  .rec .ft { display: flex; justify-content: space-between; align-items: center; padding: 3px 10px;
+             font-size: .78rem; font-weight: 800; background: color-mix(in oklab, var(--color-primary-content) 16%, transparent); }
+  .rec .ft .no { margin: 0 auto; font-weight: 400; opacity: .8; }
+  .rec .ft .st0 { opacity: .55; font-size: .95rem; line-height: 1; }
+  .rec.big .nm { padding-top: 18px; }
+  .rec.big .ft { font-size: 1rem; padding: 5px 14px; }
+  /* the „?" window's solved card: room under it for the hint that hangs below (.pin .fst::after) */
+  #raEq.pin { margin-bottom: 1.9em; }
+  /* the drill's pause window: an opaque screen behind it, not the usual see-through dim — the card must not show */
+  #pauseAsk[open] { background-color: var(--color-base-100); }
+  /* a „< = >" card shows only the three signs (.ps), any other card only the digits (.pd) */
+  #pad.cmp .pd, #pad:not(.cmp) .ps { display: none; }
+  /* „Trudny egzamin" (card.rnd): no „10" key — every digit typed, „0" takes the whole bottom row */
+  #pad.no10 #pad10 { display: none; }
+  #pad.no10 .pd[data-n="0"] { grid-column: span 6 / span 6; }
+  /* ⌫ (Lasha picked „A" 2026-11-02): only in a round with an answer typed digit by digit (#pad.del). The bottom row =
+     „0 | 10 | ⌫", three keys on the digits' columns; the hard exam „0 | ⌫", ⌫ in the same place */
+  #padDel { display: none; }
+  #pad.del:not(.cmp) #padDel { display: inline-flex; grid-column: span 2 / span 2; }
+  #pad.del .pd[data-n="0"], #pad.del #pad10 { grid-column: span 2 / span 2; }
+  #pad.del.no10 .pd[data-n="0"] { grid-column: span 4 / span 4; }
+  @keyframes winIn { from { transform: translateY(105%); } to { transform: none; } }
+  @keyframes winOut { from { transform: none; } to { transform: translateY(105%); } }
+  @keyframes wbPop { 0% { transform: translate(-50%, -50%) scale(0) rotate(-35deg); }
+                     70% { transform: translate(-50%, -50%) scale(1.15) rotate(6deg); }
+                     100% { transform: translate(-50%, -50%) scale(1); } }
+  @keyframes wbNo { 0%, 100% { transform: translate(-50%, -50%); } 20% { transform: translate(calc(-50% - 7px), -50%); }
+                    40% { transform: translate(calc(-50% + 7px), -50%); } 60% { transform: translate(calc(-50% - 4px), -50%); }
+                    80% { transform: translate(calc(-50% + 4px), -50%); } }
+  @keyframes xPop { 0% { transform: scale(0) rotate(-90deg); } 70% { transform: scale(1.25) rotate(8deg); } 100% { transform: scale(1); } }
+  @keyframes cellPop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+
+  /* ---------- „dojo" (Lasha picked „A · night dojo", pastel, in kids-theme.tmp.html, 2026-10-27: „the app looks like an
+     Excel sheet"). The theme's colours are in theme-milioni.css; here: the starry sky behind every screen, and on home +
+     the five topic menus the chunky pastel buttons — rounded, each its own colour (one hue per button at the same
+     lightness, so they stay one family), a darker edge under it that a tap pushes it down onto. A drill's colour comes
+     from its place in the grid (the same eight in the same order in every menu); an exam (any .rec outside the drill
+     grid) is pastel gold. Only this theme: the other five keep their look. ---------- */
+  [data-theme=dojo] body {
+    background:
+      radial-gradient(circle at 12% 14%, rgb(255 255 255 / .85) 0 1.4px, transparent 2px),
+      radial-gradient(circle at 81% 8%, rgb(255 255 255 / .7) 0 1.2px, transparent 1.8px),
+      radial-gradient(circle at 64% 22%, rgb(255 255 255 / .55) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 28% 36%, rgb(255 255 255 / .5) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 90% 41%, rgb(255 255 255 / .6) 0 1.3px, transparent 1.9px),
+      radial-gradient(circle at 7% 58%, rgb(255 255 255 / .45) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 46% 6%, rgb(255 255 255 / .6) 0 1.1px, transparent 1.7px),
+      radial-gradient(circle at 72% 63%, rgb(255 255 255 / .35) 0 1px, transparent 1.6px),
+      radial-gradient(130% 90% at 50% 0%, #3b3184 0%, #211d52 50%, #14122f 100%);
+  }
+  [data-theme=dojo] #home .grid > .btn, [data-theme=dojo] #app .btn.rec {
+    --btn-color: oklch(var(--L) var(--C) var(--h)); --btn-fg: #1d1b2e; --btn-border: #0000; --btn-inset: 0 0 0 0 #0000;
+    --btn-shadow: 0 5px 0 oklch(calc(var(--L) - .13) var(--C) var(--h)), 0 9px 14px rgb(0 0 0 / .22);
+    border-width: 0; border-radius: 18px; margin-bottom: 5px; font-weight: 800; transition: translate .07s, box-shadow .07s;
+  }
+  [data-theme=dojo] #home .grid > .btn:active, [data-theme=dojo] #app .btn.rec:active {
+    --btn-bg: var(--btn-color); translate: 0 4px;
+    --btn-shadow: 0 1px 0 oklch(calc(var(--L) - .13) var(--C) var(--h)), 0 3px 6px rgb(0 0 0 / .2);
+  }
+  [data-theme=dojo] #app .btn.rec { --L: .86; --C: .09; --h: 85; }
+  [data-theme=dojo] #home .grid > .btn, [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) .btn.rec { --L: .82; --C: .065; }
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+1) .rec { --h: 155; }   /* green */
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+2) .rec { --h: 250; }   /* blue */
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+3) .rec { --h: 65; }    /* orange */
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+4) .rec { --h: 300; }   /* purple */
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+5) .rec { --h: 345; }   /* pink */
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+6) .rec { --h: 195; }   /* teal */
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+7) .rec { --h: 22; }    /* coral */
+  [data-theme=dojo] #app :is(.grid-cols-2, .grid-cols-3, .grid-cols-4) > :nth-child(8n+8) .rec { --h: 120; }   /* lime */
+  /* home: within 10 green · within 20 blue · the twins pink · within 100 orange · within 1000 purple */
+  [data-theme=dojo] #home #r1 { --h: 155; }  [data-theme=dojo] #home #r2 { --h: 250; }
+  [data-theme=dojo] #home #r3 { --h: 345; }  [data-theme=dojo] #home #r4 { --h: 65; }
+  [data-theme=dojo] #home #r5 { --h: 300; }
+  [data-theme=dojo] #home #r6 { --h: 155; }   /* „Mnożenie" (Ninja-x): green, like Ninja-10's first topic */
+  [data-theme=dojo] #home #r7 { --h: 250; }   /* „Dzielenie": blue */
+  [data-theme=dojo] #home h1 { font-weight: 900; text-shadow: 0 4px 0 rgb(0 0 0 / .28); }
+  /* the 🏆 squares: see-through glass on the sky, the same edge */
+  [data-theme=dojo] #app :is([data-top], .xpb) {
+    --btn-bg: rgb(255 255 255 / .1); --btn-border: rgb(255 255 255 / .28); --btn-shadow: 0 5px 0 rgb(0 0 0 / .35);
+    border-width: 2px; border-radius: 18px; margin-bottom: 5px; transition: translate .07s, box-shadow .07s;
+  }
+  [data-theme=dojo] #app :is([data-top], .xpb):active { translate: 0 4px; --btn-shadow: 0 1px 0 rgb(0 0 0 / .35); }
+  /* ⚙️ „Pełny ekran": in full screen the page reaches under the phone's camera hole (viewport-fit=cover) — the
+     content keeps out of it. Elsewhere the insets are 0, and outside full screen nothing changes */
+  html:fullscreen body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+</style>
+</head>
+<body class="h-full m-0 bg-base-100 text-base-content">
+  <main id="app" class="h-full max-w-3xl mx-auto">
+
+    <!-- home: two topics, „within 10" and „within 20" (10 + a digit and back, Lasha 2026-10-26). The topic button opens
+         its own menu („within 20" got one with „Przez 10", Lasha 2026-10-26); a story plays only by a drill's „?"
+         (Lasha 2026-10-27). No „?" here any more: each drill has its own in the menus (Lasha
+         2026-10-26: „on home it is too much") -->
+    <section id="home" class="h-full flex-col p-5 gap-6">
+      <div class="flex justify-end">
+        <button id="toSet" class="btn btn-ghost btn-circle text-2xl">⚙️</button>
+      </div>
+      <!-- „Trening" = the child's mistakes (Lasha 2026-10-27; was a red circle „Błędy" in the corner, then a grey one —
+           „I don't like it, too high: lower it, a rounded rectangle" → picked „B" in trening.tmp.html): a soft tile like
+           the result's „Teraz / Rekord", left of the ninja — the count on top in gold, the name under it. Shown only
+           while the list has cards (renderHard). Absolute, so the ninja stays centred -->
+      <div class="relative flex flex-col items-center gap-1 mt-6">
+        <div id="toHardBox" class="absolute left-0 top-6" style="display:none">
+          <button id="toHard" class="btn bg-base-200 border-2 border-warning/40 shadow-none h-auto min-h-0 w-20 py-2 px-0 flex-col gap-0.5 rounded-box">
+            <span id="hardN" class="text-2xl font-black leading-none text-warning"></span>
+            <span class="text-xs font-bold" data-t="home_hard"></span>
+          </button>
+        </div>
+        <div class="flex flex-col items-center">
+          <div class="nj" data-size="110"></div>
+          <button id="homeName" class="tag -mt-5 relative"></button>
+        </div>
+        <h1 class="text-4xl font-bold text-primary mt-2">Ninja 10</h1>
+      </div>
+      <!-- the topics in a 2 × 2 grid (Lasha 2026-10-27: „home needs work — smaller buttons" → picked 2 × 2 over four
+           thinner rows): within 10 | within 20 · the twins | within 100. The same height as the rows were; a long
+           name wraps to two lines. Under them within 1000, one long button (Lasha 2026-10-27, „A") -->
+      <div class="grid grid-cols-2 gap-3 mt-4">
+        <button id="r6" class="btn btn-primary h-auto min-h-20 py-4 text-xl col-span-2" data-t="home_go_x"></button>
+        <button id="r7" class="btn btn-primary h-auto min-h-20 py-4 text-xl col-span-2" data-t="home_go_d"></button>
+      </div>
+      <!-- the four exams (Lasha 2026-11-26): 20 cards each, no hints; the band = its record + ☆/⭐ (renderBest) -->
+      <div>
+        <h2 class="text-lg font-bold text-center mb-2" data-t="home_exams"></h2>
+        <div id="homeEx" class="grid grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- one drill's top 10, from the server. Shows even when the child has no record yet (Lasha 2026-10-25).
+         ✕ and „back" → the menu it was opened from (Lasha 2026-10-26: one step back, not home). -->
+    <!-- „Mnożenie": the multiplication topic's menu (Ninja-x). Copy of the menu100 look: one button per drill, own record + „?" -->
+    <section id="menuX" class="h-full flex-col p-5 gap-4">
+      <div class="w-full flex items-center gap-2">
+        <button class="btn btn-ghost btn-sm text-xl quit">✕</button>
+        <h2 id="menuXT" class="flex-1 min-w-0 text-2xl font-bold truncate"></h2>
+        <button id="menuXPr" class="btn btn-ghost btn-sm text-xl">🖨️</button>
+      </div>
+      <!-- the buttons are built by buildMenuX(): „Mnożenie" ×0 … ×10, „Dzielenie" ÷1 … ÷10 (Lasha 2026-11-22) -->
+      <!-- „B" (Lasha 2026-11-26): small tiles (number only) — a tap picks one; the panel below = its record, „?", 🏆 and „Zacznij ▶" -->
+      <div id="menuXGrid" class="grid grid-cols-4 gap-2"></div>
+      <!-- the three mixes, a row of their own (Lasha 2026-11-26) -->
+      <div id="menuXMix" class="grid grid-cols-3 gap-2 mt-2"></div>
+      <div class="mt-auto rounded-2xl border-2 border-base-content/20 bg-base-content/10 p-3">
+        <div class="flex items-center gap-2 mb-3">
+          <b id="xpName" class="flex-1 text-3xl font-black"></b>
+          <span id="xpRec" class="text-sm opacity-85"></span>
+          <button id="xpHelp" class="xpb btn btn-square text-xl">?</button>
+          <button id="xpTop" class="xpb btn btn-square text-xl font-normal">🏆</button>
+        </div>
+        <button id="xpGo" class="btn btn-primary rec big w-full min-h-16 text-2xl"><span class="nm" data-t="x_go"></span></button>
+      </div>
+    </section>
+    <section id="top" class="h-full flex-col p-5 gap-4">
+      <div class="flex items-center gap-2">
+        <button id="topQuit" class="btn btn-ghost btn-sm text-xl">✕</button>
+        <h2 id="topTitle" class="text-2xl font-bold"></h2>
+      </div>
+      <p id="topMsg" class="text-center text-lg opacity-70"></p>
+      <div id="topList" class="flex flex-col gap-2 overflow-y-auto"></div>
+      <p id="topMe" class="text-center text-lg font-bold"></p>
+      <button id="topBack" class="btn btn-ghost btn-lg btn-block mt-auto" data-t="btn_back"></button>
+    </section>
+
+    <!-- first launch: the child picks a boy or a girl ninja — no default (Lasha 2026-10-25: „the choice must
+         show"). Shown while S.ninja is empty; later the ninja changes in ⚙️ settings. -->
+    <section id="pick" class="h-full flex-col justify-center p-5 gap-8">
+      <h1 class="text-3xl font-bold text-center text-primary" data-t="pick_title"></h1>
+      <div class="grid grid-cols-2 gap-3">
+        <button class="btn h-auto py-4 flex-col gap-2" data-pick="boy">
+          <span class="nj" data-g="boy" data-size="120"></span><span class="text-xl" data-t="ninja_boy"></span>
+        </button>
+        <button class="btn h-auto py-4 flex-col gap-2" data-pick="girl">
+          <span class="nj" data-g="girl" data-size="120"></span><span class="text-xl" data-t="ninja_girl"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- first launch, right after the ninja: the child's name for the top 10. The field comes filled with a random
+         name („Uczeń22763"), so one tap is enough (Lasha 2026-10-25). Later the name changes in ⚙️ settings. -->
+    <section id="name" class="h-full flex-col justify-center p-5 gap-6">
+      <div class="flex justify-center"><div class="nj" data-size="110"></div></div>
+      <h1 class="text-3xl font-bold text-center text-primary" data-t="name_title"></h1>
+      <input id="nameIn" type="text" maxlength="16" autocomplete="off" class="input input-bordered input-lg w-full text-center text-2xl">
+      <p class="text-center opacity-70" data-t="name_hint"></p>
+      <button id="nameOk" class="btn btn-primary btn-lg btn-block" data-t="name_ok"></button>
+    </section>
+
+    <!-- step 3: drill — 10 cards, a keypad, a 3-second bar -->
+    <section id="drill" class="h-full flex-col p-5 gap-4 relative overflow-hidden">
+      <div class="flex justify-between items-center">
+        <button id="dPause" class="btn btn-ghost btn-sm text-xl">✕</button>
+        <span id="dCount" class="text-sm opacity-60"></span>
+        <span id="dScore" class="text-lg font-bold text-warning"></span>
+      </div>
+      <!-- „Podpowiedź" under the bar on the right (Lasha 2026-10-27): this drill's own hint on / off. Only in a drill that
+           has a hint, and only while ⚙️ „Podpowiedzi" is on. Out of the flow, so the card sits where it does without it;
+           small and far from the keypad, so it is not tapped by mistake -->
+      <div class="relative">
+        <div id="barTrack" class="h-2 rounded-full bg-base-300 overflow-hidden"><div id="bar" class="h-full bg-primary"></div></div>
+        <label id="dHintBox" class="absolute right-0 top-full mt-2 flex items-center gap-2 text-sm opacity-60">
+          <input id="dHintOn" type="checkbox" class="checkbox checkbox-sm"><span data-t="drill_hint"></span>
+        </label>
+      </div>
+      <div class="flex-1 flex flex-col items-center justify-center gap-4">
+        <div id="dQ" class="text-5xl font-bold whitespace-nowrap"></div>
+        <!-- plain drill: the swap hint „7 + 2" under „2 + 7"; its height is kept so the card does not jump. The long
+             drill keeps it empty — its hint hangs under the chain's first step in #dQ -->
+        <div id="dHint" class="text-3xl font-bold min-h-12"></div>
+        <!-- a fixed height: „⚡" can make the line taller than 2rem, and the centred card would move up (Lasha: „it jumps") -->
+        <div id="dFb" class="text-2xl h-8 leading-8"></div>
+      </div>
+      <div id="pad" class="grid grid-cols-6 gap-3"></div>
+      <!-- wrong answer: the child's number + X, the right pair in the friends table (friends drills), the right
+           sum (plain drill) or the story's „10" scene of this card + the right sum („within 20"), „next" -->
+      <div id="dWin" class="win">
+        <div class="wb"><span id="dWn" class="wn"></span><i class="wx"></i></div>
+        <p id="dTx" class="text-xl font-bold mb-3"></p>
+        <div id="dEq" class="weq text-5xl font-bold whitespace-nowrap"></div>
+        <button id="dNext" class="btn btn-primary btn-lg btn-block" data-t="btn_next"></button>
+      </div>
+    </section>
+
+    <!-- result of a round (Lasha 2026-10-25: exit, back and again — and the record next to what the child got now;
+         picked „A · two tiles" in result.tmp.html). „Rekord" = the record BEFORE this round. Again = the same drill ·
+         back = the menu · exit (.quit) = home. -->
+    <section id="res" class="h-full flex-col p-5 gap-3 text-center overflow-hidden">
+      <div class="flex-1 flex flex-col items-center justify-center gap-3 w-full">
+        <div id="resEm" class="text-7xl leading-none"></div>
+        <h2 id="resTitle" class="text-2xl font-bold leading-tight"></h2>
+        <div id="resTiles" class="relative grid grid-cols-2 gap-3 w-full mt-5">
+          <span id="resNew" class="tag gold rPop absolute z-10 -top-5 left-0 right-0 mx-auto w-max text-lg" data-t="res_rec_new"></span>
+          <div id="resNowBox" class="rGlow relative rounded-box bg-base-200 border-2 border-warning/40 pt-8 pb-3">
+            <div class="text-xs font-bold uppercase tracking-widest opacity-70" data-t="res_now"></div>
+            <div id="resPts" class="text-5xl font-black text-warning tabular-nums"></div>
+          </div>
+          <div class="rOld rounded-box bg-base-200 border-2 border-transparent pt-8 pb-3">
+            <div class="text-xs font-bold uppercase tracking-widest opacity-70" data-t="res_best"></div>
+            <div class="text-5xl font-black tabular-nums"><span id="resRec"></span></div>
+          </div>
+        </div>
+        <div class="flex flex-col gap-0.5">
+          <p id="resFast" class="text-lg"></p>
+          <p id="resOk" class="opacity-70"></p>
+        </div>
+        <!-- „Trening": the round's cards, each with its days ●●○ (Lasha 2026-10-27, „3A" — why a card stays) -->
+        <div id="resHardList" class="w-full max-h-[34vh] overflow-y-auto flex flex-col gap-0.5 bg-base-200 rounded-box px-4 py-3 text-sm font-semibold tabular-nums" style="display:none"></div>
+      </div>
+      <button id="resAgain" class="btn btn-primary btn-lg btn-block gap-2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span data-t="btn_again"></span></button>
+      <button id="resHome" class="btn btn-outline btn-primary btn-lg btn-block gap-2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span data-t="btn_back"></span></button>
+      <button class="btn btn-ghost btn-lg btn-block gap-2 quit"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span data-t="btn_exit"></span></button>
+    </section>
+
+    <!-- settings: ninja, name, sounds, hints, theme (no language: the app is Polish only). Lasha 2026-10-25: the way out was
+         hidden — a big „Wróć" at the bottom, each option in its own card, „start over" a red link under them. -->
+    <section id="set" class="h-full flex-col p-5 gap-4 overflow-y-auto">
+      <div class="flex items-center gap-2">
+        <button class="btn btn-ghost btn-sm text-xl quit">✕</button>
+        <h2 class="text-2xl font-bold" data-t="set_title"></h2>
+      </div>
+      <div class="flex flex-col gap-2 bg-base-200 rounded-box p-4">
+        <span class="text-sm opacity-70" data-t="set_ninja"></span>
+        <div class="join w-full">
+          <button class="btn join-item flex-1" data-ninja="boy" data-t="ninja_boy"></button>
+          <button class="btn join-item flex-1" data-ninja="girl" data-t="ninja_girl"></button>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2 bg-base-200 rounded-box p-4">
+        <span class="text-sm opacity-70" data-t="set_name"></span>
+        <input id="setName" type="text" maxlength="16" autocomplete="off" class="input input-bordered w-full text-lg">
+      </div>
+      <label class="flex items-center justify-between text-lg bg-base-200 rounded-box p-4">
+        <span data-t="set_sound"></span>
+        <input id="sndToggle" type="checkbox" class="toggle toggle-primary toggle-lg">
+      </label>
+      <!-- full screen on / off, under the sound (Lasha 2026-11-01, mock „B"): the browser's own, no install needed -->
+      <label id="fsRow" class="flex items-center justify-between text-lg bg-base-200 rounded-box p-4">
+        <span data-t="set_full"></span>
+        <input id="fsToggle" type="checkbox" class="toggle toggle-primary toggle-lg">
+      </label>
+      <!-- hints on / off, the sound row's twin (Lasha 2026-10-26): the swap hint „7 + 2" and the long chains' first step.
+           The „i" beside the name opens #hintAbout — what the switch does (Lasha: „not clear what it does") -->
+      <label class="flex items-center justify-between text-lg bg-base-200 rounded-box p-4">
+        <span class="flex items-center gap-2"><span data-t="set_hints"></span>
+          <button id="hintInfo" type="button" class="btn btn-outline btn-circle btn-sm">i</button></span>
+        <input id="hintToggle" type="checkbox" class="toggle toggle-primary toggle-lg">
+      </label>
+      <div class="flex flex-col gap-2 bg-base-200 rounded-box p-4">
+        <span class="text-sm opacity-70" data-t="set_theme"></span>
+        <div id="themes" class="grid grid-cols-3 gap-2"></div>
+      </div>
+      <!-- Lasha 2026-10-25: „start over" left the title row — a red text link under the theme card. The „i" on its
+           right opens #resetAbout — what it wipes (Lasha 2026-10-26) -->
+      <div class="flex items-center justify-center gap-2 mt-6">
+        <button id="resetGo" class="link link-error" data-t="set_reset"></button>
+        <button id="resetInfo" type="button" class="btn btn-outline btn-circle btn-sm">i</button>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block mt-auto shrink-0 quit" data-t="btn_back"></button>
+    </section>
+
+    <!-- the parent's print sheet (karta pracy), opened by 🖨️ in the menu — Lasha 2026-10-25 picked layout C: the sheet
+         as big as the room allows, under it small dropdowns (drill · count · look) + the „answers on page 2" switch,
+         🎲 new examples, Drukuj. ← → the menu. The sheet is a whole A4 document written into #prSheet (NSHEET). -->
+    <section id="print" class="h-full flex-col">
+      <header class="shrink-0 flex items-center gap-1 px-2 h-12">
+        <button id="prBack" class="btn btn-ghost btn-sm btn-circle text-lg">←</button>
+        <h1 class="text-base font-semibold">🖨️ <span data-t="prn_title"></span></h1>
+        <span class="text-xs opacity-60 truncate">· <span id="prTopic" data-t="home_go_x"></span></span>
+      </header>
+      <div id="prBox" class="flex-1 min-h-0 flex items-center justify-center px-3">
+        <div id="prPv"><iframe id="prSheet"></iframe></div>
+      </div>
+      <div id="prOpts" class="shrink-0 grid grid-cols-2 gap-2 px-3 pt-2 pb-1"></div>
+      <footer class="shrink-0 flex gap-2 px-3 pb-3 pt-1">
+        <button id="prAgain" class="btn btn-sm">🎲 <span data-t="prn_again"></span></button>
+        <button id="prGo" class="btn btn-sm btn-primary flex-1">🖨️ <span data-t="prn_go"></span></button>
+      </footer>
+    </section>
+  </main>
+
+  <!-- ⚙️ „start over": asked once before the whole save is wiped (Lasha 2026-10-25) -->
+  <dialog id="resetAsk" class="modal">
+    <div class="modal-box text-center px-4">
+      <p class="text-xl font-bold py-2" data-t="reset_ask"></p>
+      <div class="grid grid-cols-2 gap-3 mt-4">
+        <button id="resetNo" class="btn btn-lg px-2 whitespace-nowrap" data-t="reset_no"></button>
+        <button id="resetYes" class="btn btn-error btn-lg px-2 whitespace-nowrap" data-t="reset_yes"></button>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button tabindex="-1"></button></form>
+  </dialog>
+
+  <!-- ⚙️ „Podpowiedzi" i: what the switch does, in a small window (Lasha picked „small window" 2026-10-26), with both
+       hints as the drill draws them, only smaller, each with a short caption (Lasha: „a visual example too").
+       The cards are written by cardHtml() at start; mb-12 = room for the first step's frame, which hangs below -->
+  <dialog id="hintAbout" class="modal">
+    <div class="modal-box text-center px-4">
+      <div id="haSwap" class="text-3xl font-bold whitespace-nowrap"></div>
+      <div class="text-xl font-bold mt-2"><span class="swh">7 + 2</span></div>
+      <p class="text-sm opacity-70 mt-1" data-t="hints_swap"></p>
+      <div id="haLong" class="pin text-3xl font-bold whitespace-nowrap mt-6 mb-12"></div>
+      <p class="text-sm opacity-70" data-t="hints_first"></p>
+      <p class="text-lg mt-5" data-t="hints_exam"></p>
+      <button id="hintAboutOk" class="btn btn-primary btn-lg btn-block mt-4" data-t="btn_ok"></button>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button tabindex="-1"></button></form>
+  </dialog>
+
+  <!-- a drill's „?" in the menus (Lasha 2026-10-26), the same small window: the drill's name, its example solved the way
+       its wrong-answer sheet shows it (the number line, the hint, „3 < 5"), one sentence. Filled by helpOpen();
+       an exam shows only its sentence -->
+  <dialog id="ruleAbout" class="modal">
+    <div class="modal-box text-center px-4">
+      <p id="raTitle" class="text-2xl font-bold text-primary"></p>
+      <div id="raNl" class="mt-4"></div>
+      <div id="raEq" class="text-4xl font-bold whitespace-nowrap mt-4"></div>
+      <div id="raHint" class="text-2xl font-bold mt-2"></div>
+      <p id="raTx" class="text-lg mt-4"></p>
+      <button id="raOk" class="btn btn-primary btn-lg btn-block mt-4" data-t="btn_ok"></button>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button tabindex="-1"></button></form>
+  </dialog>
+
+  <!-- ⚙️ „Zacznij od nowa" i: what start over wipes, the same small window (Lasha 2026-10-26) -->
+  <dialog id="resetAbout" class="modal">
+    <div class="modal-box text-center px-4">
+      <p class="text-lg py-2" data-t="reset_about"></p>
+      <button id="resetAboutOk" class="btn btn-primary btn-lg btn-block mt-4" data-t="btn_ok"></button>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button tabindex="-1"></button></form>
+  </dialog>
+
+  <!-- the phone's back on home: asked before the app closes (Lasha 2026-10-25) -->
+  <dialog id="exitAsk" class="modal">
+    <div class="modal-box text-center px-4">
+      <p class="text-xl font-bold py-2" data-t="exit_ask"></p>
+      <div class="grid grid-cols-2 gap-3 mt-4">
+        <button id="exitNo" class="btn btn-lg px-2 whitespace-nowrap" data-t="exit_no"></button>
+        <button id="exitYes" class="btn btn-error btn-lg px-2 whitespace-nowrap" data-t="exit_yes"></button>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button tabindex="-1"></button></form>
+  </dialog>
+
+  <!-- the drill's pause (Lasha 2026-10-26): the phone's back or ✕ during a round. The card's clock stops and the window
+       hides the whole screen, the card too. Again = the round from card 1 · go on = the clock runs on from where it
+       stopped · exit = one step back, the drill's menu. No tap-outside close: the child picks one of the three -->
+  <!-- entering a drill: with the clock and points, or without (Lasha 2026-11-02, picked „C" in a side-by-side mock: a
+       sheet from below; „A" = a window like „Pauza", „B" = a screen of its own lost). A tap above it = back to the menu.
+       An exam has a third way in, „Dużo czasu" (Lasha 2026-11-03, picked „B" in a side-by-side mock: the lower two side by
+       side, #modeRow gets grid-cols-2; „A" = three under each other lost). Any other drill: „Bez czasu" alone, full width -->
+  <dialog id="modeAsk" class="modal modal-bottom">
+    <div class="modal-box bg-base-200 p-5 flex flex-col gap-3">
+      <p id="modeName" class="text-2xl font-bold text-center pb-1"></p>
+      <button id="modePts" class="btn btn-primary btn-lg btn-block h-auto min-h-21 py-2 flex-col gap-0.5">
+        <span data-t="mode_pts"></span><small id="modeRec" class="text-sm font-medium opacity-75"></small>
+      </button>
+      <div id="modeRow" class="grid gap-3">
+        <button id="modeEasy" class="btn btn-outline btn-primary btn-lg btn-block h-auto min-h-21 py-2 px-2 flex-col gap-0.5">
+          <span data-t="mode_easy"></span><small id="modeEasyRec" class="text-sm font-medium opacity-75"></small>
+        </button>
+        <button id="modeCalm" class="btn btn-outline btn-primary btn-lg btn-block h-auto min-h-21 py-2 px-2 flex-col gap-0.5">
+          <span data-t="mode_calm"></span><small class="text-sm font-medium opacity-75" data-t="mode_calm_sub"></small>
+        </button>
+      </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button tabindex="-1"></button></form>
+  </dialog>
+
+  <dialog id="pauseAsk" class="modal">
+    <div class="modal-box bg-base-200 text-center px-4 flex flex-col gap-3">
+      <p class="text-2xl font-bold py-2" data-t="pause_title"></p>
+      <button id="pauseAgain" class="btn btn-outline btn-primary btn-lg btn-block gap-2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span data-t="btn_again"></span></button>
+      <button id="pauseOn" class="btn btn-primary btn-lg btn-block gap-2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3 20 12 6 21Z"/></svg><span data-t="btn_on"></span></button>
+      <button id="pauseOut" class="btn btn-ghost btn-lg btn-block gap-2"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span data-t="btn_exit"></span></button>
+    </div>
+  </dialog>
+
+<script>
+  "use strict";
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- strings: every string the child can read lives here. The app is POLISH ONLY (Lasha 2026-10-25:
+     Georgian dropped entirely — the last copy with it: C:/tmp/ninja10-app.pre-no-ka.html). ---------- */
+  var PACK = {
+    pl: {
+      home_go_x: "Mnożenie",
+      home_exams: "Egzaminy",
+      menu_exm: "Egzamin ×", menu_exd: "Egzamin ÷", menu_exa: "Mistrz", menu_exb: "Wielki Mistrz",
+      home_go_d: "Dzielenie",
+      x_go: "Zacznij ▶︎",
+      // menu_m0 … menu_m10 („×7") and menu_d1 … menu_d10 („÷7") are added under PACK (loop). ⚠ My drafts, Lasha to correct:
+      rule_m0: "Razy 0 — zawsze zero.",
+      rem_m0: "Zapamiętaj: razy 0 — zawsze zero.",
+      rule_m1: "Razy 1 — liczba zostaje taka sama.",
+      rem_m1: "Zapamiętaj: razy 1 — liczba zostaje.",
+      rule_m2: "Razy 2 — podwój liczbę. 7 × 2 = 7 + 7.",
+      rem_m2: "Zapamiętaj: razy 2 — to dwa razy tyle samo.",
+      rule_m5: "Razy 5 — weź połowę z razy 10. 7 × 5 = 70 ÷ 2.",
+      rem_m5: "Zapamiętaj: razy 5 — połowa z razy 10. Wynik kończy się na 5 albo 0.",
+      rule_m4: "Razy 4 — podwój dwa razy. 7 × 4 = 7 × 2 × 2 = 14 + 14.",
+      rem_m4: "Zapamiętaj: razy 4 — podwój, a potem jeszcze raz podwój.",
+      rule_m8: "Razy 8 — podwój trzy razy. 7 × 8 = 7 × 2 × 2 × 2.",
+      rem_m8: "Zapamiętaj: razy 8 — podwój trzy razy.",
+      rule_m9: "Razy 9 — razy 10 minus jedno. 7 × 9 = 70 − 7.",
+      rem_m9: "Zapamiętaj: razy 9 — razy 10, a potem odejmij jedno.",
+      rule_m3: "Razy 3 — razy 2 i jeszcze jedno. 7 × 3 = 7 × 2 + 7 = 14 + 7.",
+      rem_m3: "Zapamiętaj: razy 3 — podwój i dodaj jeszcze raz tę samą liczbę.",
+      rule_m6: "Razy 6 — razy 5 i jeszcze jedno. 7 × 6 = 7 × 5 + 7 = 35 + 7.",
+      rem_m6: "Zapamiętaj: razy 6 — razy 5 i dodaj jeszcze raz tę samą liczbę.",
+      rule_m7: "Razy 7 — rozbij na łatwe części. 7 × 7 = 7 × 5 + 7 × 2 = 35 + 14.",
+      rem_m7: "Zapamiętaj: razy 7 — razy 5 plus razy 2.",
+      rule_m10: "Razy 10 — dopisz zero na końcu.",
+      rem_m10: "Zapamiętaj: razy 10 — dopisz zero.",
+      rule_d1: "Przez 1 — liczba zostaje taka sama.",
+      rem_d1: "Zapamiętaj: przez 1 — liczba zostaje.",
+      rule_d2: "Dzielenie — pytaj: ile brakuje? 14 ÷ 2 = ?, bo 2 × ? = 14. Szukaj w tabliczce mnożenia: 2 × 7 = 14, więc 14 ÷ 2 = 7.",
+      rem_d2: "Zapamiętaj: przez 2 — szukaj w tabliczce razy 2: co razy 2 daje tę liczbę?",
+      rule_d3: "Dzielenie — pytaj: ile brakuje? 12 ÷ 3 = ?, bo 3 × ? = 12. Szukaj w tabliczce mnożenia: 3 × 4 = 12, więc 12 ÷ 3 = 4.",
+      rem_d3: "Zapamiętaj: przez 3 — szukaj w tabliczce razy 3: co razy 3 daje tę liczbę?",
+      rule_d4: "Dzielenie — pytaj: ile brakuje? 32 ÷ 4 = ?, bo 4 × ? = 32. Szukaj w tabliczce mnożenia: 4 × 8 = 32, więc 32 ÷ 4 = 8.",
+      rem_d4: "Zapamiętaj: przez 4 — szukaj w tabliczce razy 4: co razy 4 daje tę liczbę?",
+      rule_d5: "Dzielenie — pytaj: ile brakuje? 35 ÷ 5 = ?, bo 5 × ? = 35. Szukaj w tabliczce mnożenia: 5 × 7 = 35, więc 35 ÷ 5 = 7.",
+      rem_d5: "Zapamiętaj: przez 5 — szukaj w tabliczce razy 5: co razy 5 daje tę liczbę?",
+      rule_d6: "Dzielenie — pytaj: ile brakuje? 42 ÷ 6 = ?, bo 6 × ? = 42. Szukaj w tabliczce mnożenia: 6 × 7 = 42, więc 42 ÷ 6 = 7.",
+      rem_d6: "Zapamiętaj: przez 6 — szukaj w tabliczce razy 6: co razy 6 daje tę liczbę?",
+      rule_d7: "Dzielenie — pytaj: ile brakuje? 56 ÷ 7 = ?, bo 7 × ? = 56. Szukaj w tabliczce mnożenia: 7 × 8 = 56, więc 56 ÷ 7 = 8.",
+      rem_d7: "Zapamiętaj: przez 7 — szukaj w tabliczce razy 7: co razy 7 daje tę liczbę?",
+      rule_d8: "Dzielenie — pytaj: ile brakuje? 48 ÷ 8 = ?, bo 8 × ? = 48. Szukaj w tabliczce mnożenia: 8 × 6 = 48, więc 48 ÷ 8 = 6.",
+      rem_d8: "Zapamiętaj: przez 8 — szukaj w tabliczce razy 8: co razy 8 daje tę liczbę?",
+      rule_d9: "Dzielenie — pytaj: ile brakuje? 72 ÷ 9 = ?, bo 9 × ? = 72. Szukaj w tabliczce mnożenia: 9 × 8 = 72, więc 72 ÷ 9 = 8.",
+      rem_d9: "Zapamiętaj: przez 9 — szukaj w tabliczce razy 9: co razy 9 daje tę liczbę?",
+      rule_d10: "Przez 10 — zabierz jedno zero z końca.",
+      rem_d10: "Zapamiętaj: przez 10 — zabierz jedno zero.",
+      /* n = EXAM_CARDS (24): „przykłady" is right for 22–24 · m = EXAM_MASTER (19): genitive plural, right for 5+ —
+         revisit if either changes */
+      rule_exam: function (n, m) {
+        return n + " przykładów ze wszystkich ćwiczeń, bez podpowiedzi. Potrzeba " + m + " szybkich odpowiedzi.";
+      },
+      btn_next: "Dalej",
+      fb_fast: "⚡ Jak ninja!",
+      fb_ok: "Dobrze!",
+      res_master: "Zapamiętane!",
+      /* n = MASTER (8): genitive plural is right for 5+; revisit if MASTER drops to 2–4 */
+      res_more: function (n) { return "Jeszcze raz — potrzeba " + n + " szybkich odpowiedzi."; },
+      res_fast: function (n, of) { return "⚡ Szybko i dobrze: " + n + " / " + of; },
+      res_ok: function (n, of) { return "✓ Dobrze: " + n + " / " + of; },
+      btn_again: "Jeszcze raz",
+      btn_back: "Wróć",
+      btn_exit: "Wyjdź",
+      pause_title: "Pauza",
+      mode_pts: "🏆 Na punkty",
+      mode_rec: function (p) { return "Rekord: " + p; },
+      mode_new: "Z czasem i rekordem",
+      mode_hard: "Z czasem i punktami",
+      mode_calm: "🌿 Bez czasu",
+      mode_calm_sub: "Bez czasu i punktów",
+      mode_easy: "🐢 Dużo czasu",
+      mode_easy_sub: "3 razy więcej czasu",
+      btn_on: "Graj dalej",
+      home_new: "Zacznij tutaj",
+      home_best: function (p) { return "🏆 " + p; },
+      home_master: "Zapamiętane",
+      home_hard: "Trening",
+      res_hard_done: "Wszystko wytrenowane!",
+      res_hard_out: function (n) { return "Wytrenowane: " + n; },
+      res_hard_left: function (n) { return "Zostało do treningu: " + n; },
+      res_rec_new: "🏆 Nowy rekord!",
+      res_now: "Teraz",
+      res_best: "Rekord",
+      set_title: "Ustawienia",
+      set_ninja: "Ninja",
+      pick_title: "Wybierz swojego ninję",
+      ninja_boy: "Chłopiec",
+      ninja_girl: "Dziewczynka",
+      set_sound: "Dźwięki",
+      set_full: "Pełny ekran",
+      set_hints: "Podpowiedzi",
+      drill_hint: "Podpowiedź",
+      hints_swap: "łatwiejsza kolejność",
+      hints_first: "od tego zacznij",
+      hints_exam: "Na egzaminie podpowiedzi nie ma.",
+      reset_about: "Wszystko zacznie się od nowa: znikną rekordy, imię, ninja i ustawienia — jak za pierwszym " +
+                   "razem. Stare wyniki zostaną na liście 🏆 pod starym imieniem.",
+      btn_ok: "OK",
+      set_theme: "Motyw",
+      name_title: "Jak masz na imię?",
+      name_hint: "To imię zobaczą wszyscy w Top 10",
+      name_ok: "Gotowe!",
+      /* „Uczeń" / „Uczennica" follow the ninja the child picked */
+      name_rnd: function (n, g) { return (g === "girl" ? "Uczennica" : "Uczeń") + n; },
+      set_name: "Imię",
+      set_reset: "Zacznij od nowa",
+      reset_ask: "Na pewno? Wszystkie wyniki znikną.",
+      reset_yes: "Tak, od nowa",
+      reset_no: "Nie",
+      exit_ask: "Zamknąć aplikację?",
+      exit_yes: "Tak, zamknij",
+      exit_no: "Nie",
+      top_title: function (drill) { return "🏆 Top 10 · " + drill; },
+      top_load: "Ładuję…",
+      top_off: "Top 10 potrzebuje internetu 📶",
+      /* no „bądź pierwszy/pierwsza" — gendered */
+      top_empty: "Jeszcze nikogo tu nie ma — zagraj!",
+      top_me: function (place, pts) { return "Ty — " + place + ". miejsce · " + pts; },
+      top_me0: "Ty — na razie 0 punktów",
+      /* print sheet (🖨️ in the menu) — the parent's screen; the child reads only the sheet's own words (sh_) */
+      prn_title: "Karta pracy",
+      prn_drill: "Ćwiczenie",
+      prn_all: "Wszystkie",
+      prn_count: "Liczba",
+      prn_look: "Wygląd",
+      prn_look_cards: "Karty",
+      prn_look_vcards: "W słupku",
+      prn_look_notebook: "Zeszyt",
+      prn_look_ninja: "Ninja",
+      prn_answers: "Odpowiedzi",
+      prn_answers_on: "na 2. stronie",
+      prn_again: "Inne przykłady",
+      prn_go: "Drukuj",
+      /* on the printed sheet itself (grade squares 1–6 = Polish school grades) */
+      sh_name: "Imię i nazwisko:",
+      sh_date: "Data:",
+      sh_grade: "Ocena:",
+      sh_time: "Czas:",
+      sh_right: "Dobrze:",
+      sh_answers: "Odpowiedzi",
+      sh_example: "Przykład:",
+      sh_round: "Runda",
+      sh_star: "Runda bez błędu? — pokoloruj gwiazdkę"
+    }
+  };
+  // the drill buttons' names: „×0" … „×10" (modes m0 … m10), „÷1" … „÷10" (modes d1 … d10)
+  for (var pn = 0; pn <= 10; pn++) { PACK.pl["menu_m" + pn] = "×" + pn; if (pn >= 1) PACK.pl["menu_d" + pn] = "÷" + pn; }
+  // the mixes (Lasha 2026-11-26): ⚠ my drafts of the names
+  ["m", "d"].forEach(function (o) { PACK.pl["menu_" + o + "xl"] = "Mix łatwy"; PACK.pl["menu_" + o + "xs"] = "Mix średni"; PACK.pl["menu_" + o + "xt"] = "Mix trudny"; });
+
+  /* ---------- settings ---------- */
+  var FAST_MS = 3000;            // an answer counts as "known by heart" only under this
+  var CARDS = 10;                // cards per round
+  var MASTER = 8;                // fast + correct answers needed to call the rule memorized
+  // the exam (Lasha 2026-10-25): 20 cards, memorized at 16 fast — the same 80 %. Since „< = >" (Lasha 2026-10-26, „B"):
+  // 24 cards = 4 from each of the six practice drills, memorized at 19
+  var EXAM_CARDS = 24, EXAM_MASTER = 19;
+  // Ninja-x (Lasha 2026-11-26): the four exams = 20 cards, ⭐ at 16 fast (80 %)
+  EXAM_CARDS = 20; EXAM_MASTER = 16;
+  // Points for a correct answer, counted to the millisecond (Lasha 2026-10-25): 100 at once, minus 20 per second
+  // (= 1 point per 50 ms), never below 20. Wrong = 0. A round of CARDS cards → at most 1000; the exam → 2400.
+  var PTS_MAX = 100, PTS_PER_SEC = 20, PTS_MIN = 20;
+  // Ninja-x (Lasha 2026-11-26): each drill has its own time by difficulty, 5 s … 10 s; ÷ one step above ×
+  var DRILL_MS = { m0: 5000, m1: 5000, m10: 5000, m2: 6000, m5: 6000, m3: 7000, m4: 7000, m9: 7000,
+                   m6: 8000, m8: 8000, m7: 9000,
+                   d1: 5000, d10: 5000, d2: 7000, d5: 7000, d3: 8000, d4: 8000, d9: 8000,
+                   d6: 9000, d7: 10000, d8: 10000 };
+  // a card carries its own drill (dm) — a mix's card keeps its drill's time
+  function cardMs() { return DRILL_MS[card && card.dm || mode] || FAST_MS; }
+  // „Dużo czasu" (an exam's third way in, Lasha 2026-11-03): EASY_TIMES × every card's time — the bar and the points run
+  // that much slower, so 9 s there = 3 s here
+  var EASY_TIMES = 3;
+  function fastMs() { return cardMs() * (easy ? EASY_TIMES : 1); }
+  function points(ms) {
+    var f = cardMs(), perSec = f === FAST_MS ? PTS_PER_SEC : (PTS_MAX - PTS_MIN) * 1000 / f;
+    return Math.max(PTS_MIN, Math.round(PTS_MAX - perSec * ms / 1000 / (easy ? EASY_TIMES : 1)));
+  }
+  var SAVE_KEY = "ninjax_v1";   // a change to the saved shape needs a migration in load()
+
+  /* ---------- state + save ---------- */
+  // 6 themes (Lasha 2026-10-25: 5; 2026-10-27 „B, and dojo should be first": + dojo, first). Same list as sim.html.
+  // DEFAULT_THEME = the first-launch theme: "dojo", the kid look (Lasha 2026-10-27; was "milioni", before it "forest").
+  // A saved theme that is no longer here falls back to DEFAULT_THEME (load() ignores it).
+  var THEMES = ["dojo", "forest", "dracula", "night", "milioni", "milioni-light"];
+  var DEFAULT_THEME = "dojo";
+
+  // The child's ninja. No default: while S.ninja is null the app opens on the pick screen, so a save from before
+  // the ninja existed still loads — it just shows the pick screen once.
+  var NINJAS = ["boy", "girl"];
+
+  // S.best keys = BEST_KEY's values ("m7" = „×7"). An exam's key + "e" = that exam with „Dużo czasu": a record
+  // of its own, on this device only — payload() never sends it.
+  // Top 10: S.uid = this child's secret id (32 hex, made once on this device, never shown) — the server knows the
+  // child by it, not by the name. S.name = what the list shows. S.sent = the last payload the server accepted,
+  // so a sync with nothing new is skipped. A save from before the top 10 gets a uid on load and the name screen once.
+  // lang is always "pl" — a save from when Georgian existed loads in Polish (its saved lang is ignored).
+  // S.hints = the drills' hints are shown (⚙️; on until switched off) · S.hintOff = mode → true: that one drill's hint
+  // is off (its own „Podpowiedź" box on the drill screen); the others keep theirs
+  // S.hard = „Trening", the child's mistakes (hardNote): card key → { c: the card, n: misses, s: days answered fast
+  // and right since the last miss, d: the last such day }. Local only, not on the server
+  // S.themeV = 1: S.theme was picked after dojo came (2026-10-27). A save without it (any theme picked before) is
+  // ignored once, so every child lands on dojo (Lasha 2026-10-27: „everyone should have dojo"); a pick after that stays
+  var S = { lang: "pl", best: {}, sound: true, hints: true, hintOff: {}, theme: null, themeV: 1, ninja: null,
+            uid: null, name: "", sent: "", hard: {}, xSel: { m: "m0", d: "d1" } };
+  // Moved from the old address: ninja-10.sallora.workers.dev/ forwards here with #save=<its save> (the fragment never
+  // reaches a server). Another uid here = this address's own fresh start → the old save wins; the same uid = moved
+  // already, the progress here is newer → ignored. The fragment is wiped from the address either way.
+  function takeOldSave() {
+    var m = /^#save=(.+)$/.exec(location.hash);
+    if (!m) return;
+    try {
+      var d = JSON.parse(decodeURIComponent(m[1])), cur = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (d && /^[0-9a-f]{32}$/.test(d.uid) && !(cur && cur.uid === d.uid)) {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(d));
+        log("save taken over from the old address");
+      }
+    } catch (e) { log("old save ignored: " + e.message); }
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  }
+  function load() {
+    takeOldSave();
+    try {
+      var d = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (d && NINJAS.indexOf(d.ninja) >= 0) S.ninja = d.ninja;
+      if (d && /^[0-9a-f]{32}$/.test(d.uid)) S.uid = d.uid;
+      if (d && typeof d.name === "string") S.name = cleanName(d.name);
+      if (d && typeof d.sent === "string") S.sent = d.sent;
+      if (d && d.best) S.best = d.best;
+      if (d && typeof d.sound === "boolean") S.sound = d.sound;
+      if (d && typeof d.hints === "boolean") S.hints = d.hints;
+      if (d && d.hintOff && typeof d.hintOff === "object") S.hintOff = d.hintOff;   // a save from before: every hint on
+      if (d && d.themeV === 1 && THEMES.indexOf(d.theme) >= 0) S.theme = d.theme;   // picked before dojo → DEFAULT_THEME
+      if (d && d.hard && typeof d.hard === "object") S.hard = d.hard;
+      if (d && d.xSel && MENUX.indexOf(d.xSel.m) >= 0 && MENUX.indexOf(d.xSel.d) >= 0) S.xSel = d.xSel;   // last played drill of each menu   // a save from before „Trening": an empty list
+    } catch (e) { log("load failed: " + e.message); }
+    if (!S.uid) { S.uid = newUid(); save(); }
+  }
+  function newUid() {
+    var a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (x) { return (x + 256).toString(16).slice(1); }).join("");
+  }
+  // a name as the list may show it: no control characters or < >, one space between words, at most 16 letters
+  // (the server cleans it the same way — this only keeps the field honest)
+  function cleanName(v) {
+    v = String(v).replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim();
+    return Array.from(v).slice(0, 16).join("").trim();
+  }
+  function save() {
+    if (wiped) return;             // „start over" is reloading: a late sync() reply must not write the old state back
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { log("save failed: " + e.message); }
+  }
+
+  function t(k) {
+    var v = PACK[S.lang][k];
+    if (v === undefined) { log("missing key <b>" + k + "</b> in " + S.lang); return k; }
+    return typeof v === "function" ? v.apply(null, Array.prototype.slice.call(arguments, 1)) : v;
+  }
+  function applyLang() {
+    document.documentElement.lang = S.lang;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = t(el.dataset.t); });
+    renderBest();
+  }
+
+  /* ---------- theme ---------- */
+  function applyTheme() {
+    var cur = S.theme || DEFAULT_THEME;
+    document.documentElement.setAttribute("data-theme", cur);
+    Array.prototype.forEach.call($("themes").children, function (b) { b.classList.toggle("cur", b.dataset.th === cur); });
+  }
+  (function buildThemes() {
+    $("themes").innerHTML = THEMES.map(function (th) {
+      return '<button class="btn swb" data-th="' + th + '"><span class="sw w-full" data-theme="' + th + '">' +
+        '<i style="background:var(--color-primary)"></i><i style="background:var(--color-secondary)"></i>' +
+        '<i style="background:var(--color-accent)"></i></span></button>';
+    }).join("");
+    Array.prototype.forEach.call($("themes").children, function (b) {
+      b.onclick = function () { S.theme = b.dataset.th; save(); applyTheme(); log("theme → " + S.theme); };
+    });
+  })();
+  // The simulator answers "ready" with its own remembered theme: the app's saved choice wins that first
+  // answer; every later pick in the sim panel counts as the user's choice. (sim-bridge sets data-theme first.)
+  var simFirst = true;
+  window.addEventListener("message", function (e) {
+    var m = e.data || {};
+    if (m.type !== "theme") return;
+    if (!(simFirst && S.theme) && THEMES.indexOf(m.theme) >= 0) { S.theme = m.theme; save(); }
+    simFirst = false;
+    applyTheme();
+  });
+
+  /* ---------- sounds (Lasha's picks 2026-10-25): the button click is a file in Audiof/ next to index.html;
+     good / bad / yes are built in code (Web Audio), no files. Each is a function (ctx, destination, startTime). ---------- */
+  var CLICK = new Audio("Audiof/tap-a.ogg"); CLICK.preload = "auto"; CLICK.volume = 0.5;
+  var SYN = (function () {
+    function tone(c, dst, o) {                  // o = {t, f, type?, p, a?, d}
+      var osc = c.createOscillator(), g = c.createGain(), t = o.t, a = o.a || 0.005, d = o.d;
+      osc.type = o.type || "sine";
+      osc.frequency.setValueAtTime(o.f, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(o.p, t + a);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+      osc.connect(g); g.connect(dst); osc.start(t); osc.stop(t + a + d + 0.02);
+    }
+    function noiseBuf(c) {
+      if (!c._nb) {
+        var n = Math.floor(c.sampleRate * 1.5), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+        for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+        c._nb = b;
+      }
+      return c._nb;
+    }
+    // a throwing star in flight: band-passed noise sweeping up
+    function whoosh(c, dst, t, d, p) {
+      var s = c.createBufferSource(), bq = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = noiseBuf(c);
+      bq.type = "bandpass"; bq.Q.value = 1.5;
+      bq.frequency.setValueAtTime(500, t);
+      bq.frequency.exponentialRampToValueAtTime(2600, t + d);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(p, t + d * 0.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      s.connect(bq); bq.connect(g); g.connect(dst); s.start(t); s.stop(t + d + 0.02);
+    }
+    // small bell: inharmonic partials of a free bar
+    function bell(c, dst, t, f, p, len) {
+      [[1, 1, 1], [2.76, 0.4, 0.55], [5.4, 0.18, 0.3], [8.93, 0.07, 0.18]].forEach(function (k) {
+        tone(c, dst, { t: t, f: f * k[0], p: p * k[1], a: 0.002, d: len * k[2] });
+      });
+    }
+    return {
+      // correct: one star hits the target
+      good: function (c, d, t) { whoosh(c, d, t, 0.16, 0.3); bell(c, d, t + 0.15, 1760, 0.32, 0.32); },
+      // wrong: two soft notes going down
+      bad: function (c, d, t) {
+        tone(c, d, { t: t, f: 392, type: "triangle", p: 0.3, a: 0.01, d: 0.22 });
+        tone(c, d, { t: t + 0.16, f: 294, type: "triangle", p: 0.3, a: 0.01, d: 0.32 });
+      },
+      // rule memorized: three stars, then a bell chord
+      yes: function (c, d, t) {
+        [1568, 1760, 2093].forEach(function (f, i) { whoosh(c, d, t + i * 0.22, 0.15, 0.25); bell(c, d, t + i * 0.22 + 0.14, f, 0.28, 0.32); });
+        [1047, 1568, 2093].forEach(function (f) { bell(c, d, t + 0.75, f, 0.16, 1.3); });
+      }
+    };
+  })();
+  var LEVEL = { good: 1.9, bad: 1.7, yes: 1 };   // matched by ear-proxy (loudest 100 ms RMS) to the old files
+  var AC = null;
+  function sfx(name) {
+    if (!S.sound) return;
+    try {
+      if (name === "click") { CLICK.currentTime = 0; var p = CLICK.play(); if (p && p.catch) p.catch(function () {}); return; }
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === "suspended") AC.resume();
+      var g = AC.createGain(); g.gain.value = LEVEL[name]; g.connect(AC.destination);
+      SYN[name](AC, g, AC.currentTime + 0.02);
+    } catch (e) {}
+  }
+  // a click on every button, except the keypad (its answer has its own good / bad sound)
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (b && !b.closest("#pad")) sfx("click");
+  }, true);
+  $("sndToggle").onchange = function () {
+    S.sound = $("sndToggle").checked; save(); sfx("click"); log("sound → " + (S.sound ? "on" : "off"));
+  };
+  // ⚙️ „Pełny ekran": the whole page full screen. Not saved — the toggle follows the real state (the back button, a
+  // reload or Esc leave it). Hidden where the browser can't (iPhone's Safari)
+  function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function drawFull() { $("fsToggle").checked = isFull(); }
+  if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) $("fsRow").style.display = "none";
+  $("fsToggle").onchange = function () {
+    var d = document.documentElement, p;
+    sfx("click");
+    try {
+      p = isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+                   : (d.requestFullscreen || d.webkitRequestFullscreen).call(d);
+    } catch (e) { p = Promise.reject(e); }
+    if (p && p.catch) p.catch(function (e) { log("full screen refused: " + e.message); drawFull(); });
+  };
+  ["fullscreenchange", "webkitfullscreenchange"].forEach(function (ev) {
+    document.addEventListener(ev, function () { drawFull(); log("full screen → " + (isFull() ? "on" : "off")); });
+  });
+  $("hintToggle").onchange = function () {
+    S.hints = $("hintToggle").checked; save(); sfx("click"); log("hints → " + (S.hints ? "on" : "off"));
+  };
+  // the drill's own „Podpowiedź" box: this drill only, saved, and the card on screen follows at once
+  $("dHintOn").onchange = function () {
+    if ($("dHintOn").checked) delete S.hintOff[mode]; else S.hintOff[mode] = true;
+    save(); sfx("click"); drawHints(); log("hint " + mode + " → " + ($("dHintOn").checked ? "on" : "off"));
+  };
+  // the „i" sits inside the switch's <label>: its tap must open the window, not flip the switch
+  $("hintInfo").onclick = function (e) { e.preventDefault(); $("hintAbout").showModal(); };
+  $("hintAboutOk").onclick = function () { $("hintAbout").close(); };
+  // the window's two examples, written by the drill's own cardHtml() — the same look, only smaller
+  $("haSwap").innerHTML = cardHtml({ plain: true, a: 2, op: "+", b: 7, want: 9 });
+  $("haLong").innerHTML = cardHtml({ plain: true, long: true, a: 3, op: "+", b: 2, op2: "+", b2: 5, want: 10 });
+  $("resetInfo").onclick = function () { $("resetAbout").showModal(); };
+  $("resetAboutOk").onclick = function () { $("resetAbout").close(); };
+
+  /* ---------- screens ---------- */
+  var current = null;
+  function show(id) {
+    current = id;
+    Array.prototype.forEach.call($("app").children, function (s) { s.classList.toggle("on", s.id === id); });
+    simScreen(id);
+  }
+  // A drill's result „back" returns to its menu; ✕ goes home
+  // (the drill's ✕: the pause window).
+  // Ninja-x: one menu so far, „Mnożenie" (menuX).
+  var round = 0;                 // bumped on leave, so a pending card timer from the old round does nothing
+  function goHome() { round++; barStop(); renderBest(); show("home"); }
+  // menuOp = which of the two menus is open: "m" „Mnożenie" · "d" „Dzielenie" (one section, #menuX, rebuilt by buildMenuX)
+  var menuOp = "m";
+  function goMenuX(op) { if (op) menuOp = op; round++; barStop(); buildMenuX(); renderBest(); show("menuX"); }
+  function drillUp() { if (mode === "hard" || isExam(mode)) goHome(); else goMenuX(); }
+  // back to a menu by its screen id (the top 10, the print sheet, a story remember where they were opened)
+  function goMenuOf(id) { goMenuX(); }
+
+  /* ---------- the phone's back button (Lasha 2026-10-25) ----------
+     Back = one screen back: an open dialog closes · the story steps back pair by pair („within 20": example by
+     example), its first screen → where it was opened (home or a drill's „?" in a menu) · top 10, print → the menu · a drill → the pause window (Lasha 2026-10-26), again = go on · its result
+     → its menu · the three menus, ⚙️, the story's start → home · home → „close the app?". Pick and name (the first
+     launch) keep the child where they are. */
+  var TO_MENU = { print: 1 };   // the top 10 and the print sheet go back to the menu they came from (topUp, prFrom)
+  var prFrom = "menuX";
+  function back() {
+    if (document.activeElement) document.activeElement.blur();   // ⚙️ name field: its change saves the name
+    if ($("exitAsk").open) $("exitAsk").close();
+    else if ($("resetAsk").open) $("resetAsk").close();
+    else if ($("hintAbout").open) $("hintAbout").close();
+    else if ($("ruleAbout").open) $("ruleAbout").close();
+    else if ($("resetAbout").open) $("resetAbout").close();
+    else if ($("pauseAsk").open) $("pauseAsk").close();
+    else if ($("modeAsk").open) $("modeAsk").close();
+    else if (current === "pick") log("back: pick a ninja first");
+    else if (current === "name") log("back: the name first");
+    else if (current === "drill") pauseOpen();
+    else if (current === "res") drillUp();
+    else if (current === "top") topUp();
+    else if (TO_MENU[current]) goMenuOf(prFrom);
+    else if (current !== "home") goHome();
+    else { $("exitAsk").showModal(); log("back: close the app?"); }
+  }
+  // In sim.html the ◁ comes through onBack. On a real phone the browser's back is caught by a CloseWatcher
+  // (Chrome 120+; adds no history entry, so „Tak" can still close the tab), elsewhere by one extra history
+  // entry. Either is used up by one press and made again right after it.
+  var atTop = window.parent === window, watcher = null;
+  function armBack() {
+    if (!atTop) return;
+    if (window.CloseWatcher) { watcher = new CloseWatcher(); watcher.onclose = function () { back(); armBack(); }; }
+    else history.pushState({ back: 1 }, "");
+  }
+  onBack(back);
+  if (atTop && !window.CloseWatcher) window.addEventListener("popstate", function () { back(); armBack(); });
+  armBack();
+  $("exitNo").onclick = function () { $("exitAsk").close(); };
+  // A page may close its own tab only while the tab holds no other page; otherwise it steps back out of the site
+  $("exitYes").onclick = function () {
+    $("exitAsk").close();
+    if (!atTop) { log("<b>exit</b>: on the phone the app closes here"); return; }
+    if (watcher) watcher.destroy();
+    window.close();
+    if (!window.closed) history.go(window.CloseWatcher ? -1 : -2);
+  };
+  Array.prototype.forEach.call(document.querySelectorAll(".quit"), function (b) { b.onclick = goHome; });
+
+  /* ---------- drawing ---------- */
+  // the answer's seat: empty = the line the child fills in; slot(n) = the answer written into the same box, the line
+  // gone. The box keeps its size, so nothing on the card moves when the answer comes (Lasha 2026-10-25: „it jumps")
+  function slot(n) { return n == null ? '<span class="slot">&nbsp;</span>' : '<span class="slot full">' + n + "</span>"; }
+  /* ---------- the ninja (Lasha picked style „A · sticker" 2026-10-25) ----------
+     Drawn in code: 🥷 has no girl / boy version and cannot carry a number. Black suit, big eyes, a throwing star
+     in the raised hand, „10" on a white medal. Boy: blue headband + belt; girl: pink + a ponytail and lashes.
+     A white sticker border (the silhouette grown by 3.5) keeps the dark suit visible on the dark themes.
+     Every copy gets its own ids (clipPath, filter) — several ninjas can sit in the page at once. */
+  var BAND = { boy: "#3d8bff", girl: "#ff5fa2" };   // headband + belt; the home name ribbon wears it too
+  var ninjaSvg = (function () {
+    var O = "#1d1b2e", SKIN = "#ffd9b8", BLUSH = "#ff9eb0", HAIR = "#4a2f25", n = 0;
+    function ow(w) { return ' stroke="' + O + '" stroke-width="' + w + '" stroke-linejoin="round" stroke-linecap="round"'; }
+    // a limb = a thick outlined stroke from (x1,y1) to (x2,y2) ending in a round fist
+    function limb(x1, y1, x2, y2, fill) {
+      var d = "M" + x1 + " " + y1 + " L" + x2 + " " + y2;
+      return '<path d="' + d + '" stroke="' + O + '" stroke-width="21" stroke-linecap="round" fill="none"/>' +
+             '<path d="' + d + '" stroke="' + fill + '" stroke-width="14" stroke-linecap="round" fill="none"/>' +
+             '<circle cx="' + x2 + '" cy="' + y2 + '" r="8.5" fill="' + fill + '"' + ow(3) + "/>";
+    }
+    function eyes(cx1, cx2, cy, rx, ry, girl) {
+      var s = "";
+      [cx1, cx2].forEach(function (cx) {
+        s += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" fill="' + O + '"/>' +
+             '<circle cx="' + (cx + rx * 0.35) + '" cy="' + (cy - ry * 0.38) + '" r="' + rx * 0.4 + '" fill="#fff"/>' +
+             '<circle cx="' + (cx - rx * 0.35) + '" cy="' + (cy + ry * 0.4) + '" r="' + rx * 0.18 + '" fill="#fff"/>';
+      });
+      if (girl) {   // two lashes on the outer side of each eye
+        var top = cy - ry;
+        s += '<path d="M' + (cx1 - rx + 1) + " " + (top + 4) + " l-6 -4 M" + (cx1 - rx + 3) + " " + (top + 1) + " l-4 -6 " +
+             "M" + (cx2 + rx - 1) + " " + (top + 4) + " l6 -4 M" + (cx2 + rx - 3) + " " + (top + 1) + ' l4 -6"' + ow(2.6) + ' fill="none"/>';
+      }
+      return s;
+    }
+    // head = only the head with its headband (the keypad's „10" key, Lasha picked „B · the head peeking" 2026-10-26)
+    return function (g, size, head) {
+      var id = "nj" + (++n), girl = g === "girl", band = girl ? BAND.girl : BAND.boy, suit = "#2b2a3f", s = "";
+      if (girl) s += '<path d="M72 22 C58 0 22 4 13 28 C7 46 15 66 28 76 C26 60 30 46 42 38 C52 32 62 30 72 30 Z" fill="' + HAIR + '"' + ow(3) + "/>";
+      // headband tails, legs, the arm down, the throwing star, the raised arm
+      s += '<path d="M116 32 C130 22 146 14 157 18 C150 29 137 37 119 40 Z" fill="' + band + '"' + ow(3) + "/>" +
+           '<path d="M118 38 C130 37 143 41 152 48 C141 51 128 47 117 43 Z" fill="' + band + '"' + ow(3) + "/>";
+      if (!head) s += '<rect x="60" y="146" width="18" height="26" rx="8" fill="' + suit + '"' + ow(3) + "/>" +
+           '<rect x="83" y="146" width="18" height="26" rx="8" fill="' + suit + '"' + ow(3) + "/>" +
+           limb(58, 116, 40, 142, suit) +
+           '<path d="M134 56 L140 72 L156 78 L140 84 L134 100 L128 84 L112 78 L128 72 Z" fill="#eef2f8"' + ow(3) + "/>" +
+           '<circle cx="134" cy="78" r="3.6" fill="' + suit + '"/>' +
+           limb(102, 116, 120, 98, suit) +
+           // body + belt
+           '<path d="M56 104 Q80 98 104 104 L110 152 Q80 162 50 152 Z" fill="' + suit + '"' + ow(3.5) + "/>" +
+           '<path d="M52.6 138 Q80 146 107.4 138 L108.6 148 Q80 156 51.4 148 Z" fill="' + band + '"' + ow(2.5) + "/>";
+      // head; the medal with „10" hangs just under the chin
+      s += '<circle cx="80" cy="62" r="46" fill="' + suit + '"' + ow(4) + "/>";
+      if (!head) s += '<circle cx="80" cy="124" r="18" fill="#fff"' + ow(3) + "/>" +
+           '<text x="80" y="131.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="21" fill="' + O + '">10</text>';
+      s += '<ellipse cx="62" cy="34" rx="14" ry="7" transform="rotate(-25 62 34)" fill="#fff" opacity=".14"/>' +
+           '<rect x="30" y="28" width="100" height="12" fill="' + band + '" clip-path="url(#' + id + 'h)"/>' +
+           '<path d="M37 28 H123 M37 40 H123" stroke="' + O + '" stroke-width="2.5" clip-path="url(#' + id + 'h)"/>' +
+           '<circle cx="117" cy="35" r="6" fill="' + band + '"' + ow(3) + "/>" +
+           '<rect x="38" y="50" width="84" height="32" rx="16" fill="' + SKIN + '"' + ow(3) + "/>" +
+           '<ellipse cx="48" cy="74" rx="5.5" ry="3" fill="' + BLUSH + '" opacity=".8"/>' +
+           '<ellipse cx="112" cy="74" rx="5.5" ry="3" fill="' + BLUSH + '" opacity=".8"/>' +
+           eyes(62, 98, 66, 7.5, 9.5, girl);
+      if (girl) s += '<circle cx="70" cy="22" r="7" fill="' + band + '"' + ow(3) + "/>";   // the scrunchie
+      var vb = head ? "2 -2 162 116" : "-6 -6 172 202", h = head ? Math.round(size * 116 / 162) : Math.round(size * 202 / 172);
+      return '<svg width="' + size + '" height="' + h + '" viewBox="' + vb + '" aria-hidden="true" class="block">' +
+        '<defs><clipPath id="' + id + 'h"><circle cx="80" cy="62" r="46"/></clipPath>' +
+        '<filter id="' + id + 'f" x="-10%" y="-10%" width="120%" height="120%">' +
+        '<feMorphology in="SourceAlpha" operator="dilate" radius="3.5" result="d"/><feFlood flood-color="#fff"/>' +
+        '<feComposite in2="d" operator="in" result="w"/><feMerge><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+        '</filter></defs><g filter="url(#' + id + 'f)">' + s + "</g></svg>";
+    };
+  })();
+  // fill every .nj spot: data-g = a fixed ninja (the pick screen), otherwise the child's own; data-size = width in px
+  function drawNinjas() {
+    Array.prototype.forEach.call(document.querySelectorAll(".nj"), function (el) {
+      el.innerHTML = ninjaSvg(el.dataset.g || S.ninja || "boy", +el.dataset.size);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ninja]"), function (b) {
+      b.classList.toggle("btn-primary", b.dataset.ninja === S.ninja);
+    });
+    drawName();
+  }
+  // the name ribbon on home: the child's name in their ninja's headband colour; a long name (the random
+  // „Uczennica48213") steps down a size so it stays on one line; no name yet → no ribbon
+  function drawName() {
+    var el = $("homeName"), long = Array.from(S.name || "").length > 10;
+    el.textContent = S.name || "";
+    el.style.display = S.name ? "" : "none";
+    el.style.background = BAND[S.ninja] || BAND.boy;
+    el.classList.toggle("text-2xl", !long);
+    el.classList.toggle("text-xl", long);
+  }
+  function setNinja(g) { S.ninja = g; save(); drawNinjas(); log("ninja → " + g); sync(); }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-pick]"), function (b) {
+    b.onclick = function () { setNinja(b.dataset.pick); if (S.name) goHome(); else askName(); };
+  });
+
+  /* ---------- the name (for the top 10) ---------- */
+  // first launch: the field comes filled with a random name — „Done" alone is enough; an emptied field keeps it
+  var rndName = "";
+  function askName() {
+    rndName = t("name_rnd", 10000 + Math.floor(Math.random() * 90000), S.ninja);
+    $("nameIn").value = rndName;
+    show("name");
+  }
+  $("nameOk").onclick = function () {
+    S.name = cleanName($("nameIn").value) || rndName;
+    save(); drawName(); log("name → " + S.name); sync();
+    goHome();
+  };
+  $("nameIn").onkeydown = function (e) { if (e.key === "Enter") $("nameOk").click(); };
+  // ⚙️: the new name counts when the field is left (or Enter); an emptied field puts the old name back
+  $("setName").onchange = function () {
+    var v = cleanName($("setName").value);
+    if (v && v !== S.name) { S.name = v; save(); drawName(); log("name → " + v); sync(); }
+    $("setName").value = S.name;
+  };
+  $("setName").onkeydown = function (e) { if (e.key === "Enter") $("setName").blur(); };
+  // ⚙️ ninja switch: a still-random name follows it („Uczennica14801" ↔ „Uczeń14801", same number, Lasha
+  // 2026-10-25); a name the child typed stays as it is
+  Array.prototype.forEach.call(document.querySelectorAll("[data-ninja]"), function (b) {
+    b.onclick = function () {
+      var m = /^(?:Uczeń|Uczennica)(\d{5})$/.exec(S.name || "");
+      if (m) { S.name = t("name_rnd", m[1], b.dataset.ninja); $("setName").value = S.name; log("name → " + S.name); }
+      setNinja(b.dataset.ninja);
+    };
+  });
+
+  /* ---------- home + menu ---------- */
+  // the drills: mode → its S.best key. MENUX = „Mnożenie"'s menu. EXAM_OF = an exam → its practice drills (none yet:
+  // the ×/÷ exam comes later, the exam code stays for it). TOP_KEY = the online lists (none yet: ×/÷'s come with its server)
+  // Ninja-x (Lasha 2026-11-22): „Mnożenie" = ×0 … ×10 (modes m0 … m10), „Dzielenie" = ÷1 … ÷10 (modes d1 … d10);
+  // one drill per number. Old records „x01" / „x10" are no longer read
+  var MODES_OF = { m: [], d: [] }, BEST_KEY = {}, MENUX = [], mode = "m0";
+  for (var xn = 0; xn <= 10; xn++) { MODES_OF.m.push("m" + xn); if (xn >= 1) MODES_OF.d.push("d" + xn); }
+  // three mixes per menu (Lasha 2026-11-26): easy · medium (3, 4, 9) · hard; a mix = its drills' cards together
+  var MIX = { mxl: [0, 1, 2, 5, 10], mxs: [3, 4, 9], mxt: [6, 7, 8], dxl: [1, 2, 5, 10], dxs: [3, 4, 9], dxt: [6, 7, 8] };
+  var MIX_OF = { m: ["mxl", "mxs", "mxt"], d: ["dxl", "dxs", "dxt"] };
+  function menuList() { return MODES_OF[menuOp].concat(MIX_OF[menuOp]); }
+  MENUX = MODES_OF.m.concat(MODES_OF.d, MIX_OF.m, MIX_OF.d);
+  MENUX.forEach(function (m) { BEST_KEY[m] = m; });
+  // the four exams on home (Lasha 2026-11-26): exm = × (14 hard: both numbers 3–9 · 6 from the rest) · exd = ÷ the same ·
+  // exa = 10 × + 10 ÷ from the whole table 0–10 · exb = 10 × + 10 ÷, both numbers 4–9
+  var EXAMS = ["exm", "exd", "exa", "exb"], EXAM_OF = {};
+  EXAMS.forEach(function (m) { EXAM_OF[m] = 1; BEST_KEY[m] = m; });
+  function isExam(m) { return !!EXAM_OF[m]; }
+  // Ninja-x (2026-11-22): one online list per drill — ×0…×10 and ÷1…÷10; the list's key = the mode ("m7", "d10")
+  var TOP_KEY = {};
+  EXAMS.forEach(function (m) { TOP_KEY[m] = m; });   // first: the server reads only a child's first 20 records
+  MENUX.forEach(function (m) { TOP_KEY[m] = m; });
+  // ms = the drills to add up (MENUX when not given)
+  function practiceSum(ms) {
+    return (ms || MENUX).reduce(function (s, m) { var b = S.best[BEST_KEY[m]]; return s + (b && b.pts > 0 ? b.pts : 0); }, 0);
+  }
+  // mode → its menu button: "add" → #mAdd, its record band #mAddBest
+  function mId(m) { return "m" + m.charAt(0).toUpperCase() + m.slice(1); }
+  // the band (.rec .ft): „🏆 640" + ☆, or + ⭐ once memorized; never played → „Zacznij tutaj ▶" (▶ + U+FE0E: a plain
+  // triangle, not the blue emoji). A record from before points existed has no b.pts: „memorized" + ⭐, or „start here"
+  // short = the narrow buttons of the ×/÷ menus: never played → only „▶"
+  function bestHtml(b, short) {
+    if (!b || (b.pts === undefined && !b.master)) return '<span class="no">' + (short ? "" : t("home_new") + " ") + "▶︎</span>";
+    return "<span>" + (b.pts === undefined ? t("home_master") : t("home_best", b.pts)) + "</span>" +
+      (b.master ? "<span>⭐</span>" : '<span class="st0">☆</span>');
+  }
+  function renderBest() {
+    Object.keys(BEST_KEY).forEach(function (m) { var el = $(mId(m) + "Best"); if (el) el.innerHTML = bestHtml(S.best[BEST_KEY[m]], true); });
+    xPanel();
+    renderHard();
+  }
+  // the open menu's buttons: one per number, its record band, and a „?" where the drill has a rule (HELP[m])
+  function buildMenuX() {
+    $("menuXT").textContent = t(menuOp === "m" ? "home_go_x" : "home_go_d");
+    function tile(m, cls) {
+      return '<div class="relative grid"><button id="' + mId(m) + '" class="btn btn-primary rec xt h-auto min-h-14">' +
+        '<span class="nm"><span class="' + cls + ' font-bold" data-t="menu_' + m + '">' + t("menu_" + m) + '</span></span>' +
+        '<span class="xst"></span></button></div>';
+    }
+    $("menuXGrid").innerHTML = MODES_OF[menuOp].map(function (m) { return tile(m, "text-xl"); }).join("");
+    $("menuXMix").innerHTML = MIX_OF[menuOp].map(function (m) { return tile(m, "text-base leading-tight"); }).join("");
+    menuList().forEach(function (m) { $(mId(m)).onclick = function () { xPick(m); }; });
+    xPick(S.xSel[menuOp]);
+  }
+  // a tile tapped: outline it, fill the panel. Not saved here — only a played drill is remembered (modeOpen)
+  var xCur = null;
+  function xPick(m) {
+    if (menuList().indexOf(m) < 0) m = MODES_OF[menuOp][0];
+    xCur = m;
+    menuList().forEach(function (k) { $(mId(k)).classList.toggle("sel", k === m); });
+    xPanel();
+  }
+  function xPanel() {
+    if (!xCur || !$(mId(xCur))) return;
+    menuList().forEach(function (k) {
+      var b = S.best[BEST_KEY[k]]; $(mId(k)).querySelector(".xst").textContent = b && b.master ? "⭐" : "";
+    });
+    var b = S.best[BEST_KEY[xCur]];
+    $("xpName").textContent = t("menu_" + xCur);
+    $("xpRec").textContent = t("mode_rec", b && b.pts > 0 ? b.pts : "—") + " · " + (b && b.master ? "⭐" : "☆");
+    $("xpHelp").style.display = HELP[xCur] ? "" : "none";
+  }
+  $("xpGo").onclick = function () { modeOpen(xCur); };
+  $("xpTop").onclick = function () { openTop(xCur); };
+  $("xpHelp").onclick = function () { helpOpen(xCur); };
+  $("homeEx").innerHTML = EXAMS.map(function (m) {
+    return '<button id="' + mId(m) + '" class="btn btn-primary rec flex-col h-auto min-h-16"><span class="nm"><span class="text-lg font-bold" data-t="menu_' +
+      m + '">' + t("menu_" + m) + '</span></span><span class="ft" id="' + mId(m) + 'Best"></span></button>';
+  }).join("");
+  EXAMS.forEach(function (m) { $(mId(m)).onclick = function () { modeOpen(m); }; });
+  $("r6").onclick = function () { goMenuX("m"); };
+  $("r7").onclick = function () { goMenuX("d"); };
+  $("toHard").onclick = function () { modeOpen("hard"); };
+  function openSet() { $("setName").value = S.name; show("set"); }
+  $("toSet").onclick = openSet;
+  // the name ribbon: ⚙️ with the name field already focused and selected — on a phone the keyboard comes up
+  $("homeName").onclick = function () { openSet(); $("setName").focus(); $("setName").select(); };
+
+  /* ---------- start over (⚙️) ---------- */
+  // Wipes the whole save and reloads: the app opens as on its very first launch (pick → name, theme
+  // DEFAULT_THEME, sound on) with a new uid. The old uid's records stay on the server (Lasha 2026-10-25, „A").
+  var wiped = false;
+  $("resetGo").onclick = function () { $("resetAsk").showModal(); };
+  $("resetNo").onclick = function () { $("resetAsk").close(); };
+  $("resetYes").onclick = function () {
+    wiped = true;
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { log("wipe failed: " + e.message); }
+    log("<b>start over</b>: save wiped");
+    location.reload();
+  };
+
+  /* ---------- top 10 (server) ---------- */
+  // Served by the Worker (the online app, or `wrangler dev` on this computer) → the same origin; opened as a file
+  // (sim.html from the folder) or from GitHub Pages (static, no /api) → the online server (its CORS allows any origin).
+  var API = /^https?:$/.test(location.protocol) && !/\.github\.io$/.test(location.hostname)
+    ? "" : "https://ninja-10.sallora.workers.dev";
+  // sync() sends „my name + ninja + each topic's practice sum + its exam's record" (TOP_KEY) — the whole state, so a
+  // send lost offline is simply repeated by the next one. Nothing new since the last accepted send → nothing is sent.
+  // Never throws: the app works offline. The single practice records are not sent; their old lists stay on the server,
+  // unshown.
+  var syncing = null;
+  function payload() {
+    var best = {};
+    // each drill's record points (a drill never played, or with no points yet, is left out)
+    Object.keys(TOP_KEY).forEach(function (m) {
+      var b = S.best[BEST_KEY[m]];
+      if (b && b.pts > 0) best[TOP_KEY[m]] = b.pts;
+    });
+    return JSON.stringify({ uid: S.uid, name: S.name, ninja: S.ninja, best: best });
+  }
+  function sync() {
+    if (syncing) return syncing.then(sync);
+    var body = payload();
+    if (!S.name || !S.ninja || body === S.sent) return Promise.resolve();
+    // text/plain: a „simple" request, no CORS preflight from a file:// page
+    syncing = fetch(API + "/api/sync", { method: "POST", headers: { "Content-Type": "text/plain" }, body: body })
+      .then(function (r) {
+        if (r.ok) { S.sent = body; save(); log("top 10: sent"); } else log("top 10: the server said " + r.status);
+      })
+      .catch(function () { log("top 10: offline — it goes with the next send"); })
+      .then(function () { syncing = null; });
+    return syncing;
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; });
+  }
+  // a 🏆 in a menu: m = "practice" | "exam" | "practice20" | "exam20" | "examTw" | "practice100" | "exam100" (TOP_KEY). The child's own fresh record
+  // is sent first. topFrom = the menu it was opened from — ✕, „Wróć" and the phone's back return there (topUp)
+  var topReq = 0, topFrom = "menuX";
+  function topUp() { goMenuOf(topFrom); }
+  function openTop(m) {
+    var key = TOP_KEY[m], req = ++topReq;
+    topFrom = current;
+    $("topTitle").textContent = t("top_title", t("menu_" + m));
+    $("topList").innerHTML = ""; $("topMe").textContent = ""; $("topMsg").textContent = t("top_load");
+    show("top");
+    log("top 10: " + m);
+    sync()
+      .then(function () { return fetch(API + "/api/top?d=" + encodeURIComponent(key) + "&uid=" + S.uid, { cache: "no-store" }); })
+      .then(function (r) { if (!r.ok) throw new Error("status " + r.status); return r.json(); })
+      .then(function (j) { if (req === topReq && current === "top") renderTop(j); })
+      .catch(function (e) {
+        if (req === topReq && current === "top") $("topMsg").textContent = t("top_off");
+        log("top 10: no list (" + e.message + ")");
+      });
+  }
+  // j = {top: [{name, ninja, pts, me}], me: {place, pts} | null}; the child's own row is lit, and its own place +
+  // points ALWAYS stand under the list, wherever the place is (Lasha 2026-10-25). No record yet → „0 points".
+  // Nobody on the server → an empty list: nothing is ever made up to fill it.
+  function renderTop(j) {
+    var rows = j.top || [], medal = ["🥇", "🥈", "🥉"];
+    $("topMsg").textContent = rows.length ? "" : t("top_empty");
+    $("topList").innerHTML = rows.map(function (r, i) {
+      return '<div class="flex items-center gap-3 rounded-2xl px-3 py-1 ' +
+        (r.me ? "bg-primary text-primary-content font-bold" : "bg-base-200") + '">' +
+        '<span class="w-9 text-center text-xl font-bold">' + (medal[i] || i + 1) + "</span>" +
+        '<span class="shrink-0">' + ninjaSvg(r.ninja === "girl" ? "girl" : "boy", 34) + "</span>" +
+        '<span class="flex-1 truncate text-lg">' + esc(r.name) + "</span>" +
+        '<span class="text-lg font-bold">' + (+r.pts) + "</span></div>";
+    }).join("");
+    $("topMe").textContent = j.me ? t("top_me", j.me.place, j.me.pts) : t("top_me0");
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-top]"), function (b) {
+    b.onclick = function () { openTop(b.dataset.top); };
+  });
+  $("topBack").onclick = $("topQuit").onclick = topUp;
+
+  /* ---------- a drill's „?" (both menus) ---------- */
+  // Lasha 2026-10-26: the two „?" on home were too few and in the wrong place — every drill and both exams get their
+  // own, on the button's corner. The friends drills and „10 + cyfra" replay their story (it ends on the menu / in the
+  // drill); every other one opens #ruleAbout. HELP[mode] = n: the drill's name · tx: its sentence · c: its example,
+  // solved the way the wrong-answer sheet shows it — „Przez 10" (+ and −) with the number line and the pinned hint,
+  // the long chain with its first step pinned, „< = >" with „3 < 5" under it, the plain drill with the swap hint.
+  // The window always shows the hint, ⚙️ „Podpowiedzi" or not: it explains the drill
+  var HELP = {
+    m0: { n: "menu_m0", tx: "rule_m0", c: { plain: true, mx: true, op: "×", a: 7, b: 0, want: 0 } },
+    m1: { n: "menu_m1", tx: "rule_m1", c: { plain: true, mx: true, op: "×", a: 7, b: 1, want: 7 } },
+    m2: { n: "menu_m2", tx: "rule_m2", c: { plain: true, mx: true, op: "×", a: 7, b: 2, want: 14 } },
+    m5: { n: "menu_m5", tx: "rule_m5", c: { plain: true, mx: true, op: "×", a: 7, b: 5, want: 35 } },
+    m4: { n: "menu_m4", tx: "rule_m4", c: { plain: true, mx: true, op: "×", a: 7, b: 4, want: 28 } },
+    m8: { n: "menu_m8", tx: "rule_m8", c: { plain: true, mx: true, op: "×", a: 7, b: 8, want: 56 } },
+    m9: { n: "menu_m9", tx: "rule_m9", c: { plain: true, mx: true, op: "×", a: 7, b: 9, want: 63 } },
+    m3: { n: "menu_m3", tx: "rule_m3", c: { plain: true, mx: true, op: "×", a: 7, b: 3, want: 21 } },
+    m6: { n: "menu_m6", tx: "rule_m6", c: { plain: true, mx: true, op: "×", a: 7, b: 6, want: 42 } },
+    m7: { n: "menu_m7", tx: "rule_m7", c: { plain: true, mx: true, op: "×", a: 7, b: 7, want: 49 } },
+    m10: { n: "menu_m10", tx: "rule_m10", c: { plain: true, mx: true, op: "×", a: 7, b: 10, want: 70 } },
+    d1: { n: "menu_d1", tx: "rule_d1", c: { plain: true, mx: true, op: "÷", a: 7, b: 1, want: 7 } },
+    d2: { n: "menu_d2", tx: "rule_d2", c: { plain: true, mx: true, op: "÷", a: 14, b: 2, want: 7 } },
+    d3: { n: "menu_d3", tx: "rule_d3", c: { plain: true, mx: true, op: "÷", a: 12, b: 3, want: 4 } },
+    d4: { n: "menu_d4", tx: "rule_d4", c: { plain: true, mx: true, op: "÷", a: 32, b: 4, want: 8 } },
+    d5: { n: "menu_d5", tx: "rule_d5", c: { plain: true, mx: true, op: "÷", a: 35, b: 5, want: 7 } },
+    d6: { n: "menu_d6", tx: "rule_d6", c: { plain: true, mx: true, op: "÷", a: 42, b: 6, want: 7 } },
+    d7: { n: "menu_d7", tx: "rule_d7", c: { plain: true, mx: true, op: "÷", a: 56, b: 7, want: 8 } },
+    d8: { n: "menu_d8", tx: "rule_d8", c: { plain: true, mx: true, op: "÷", a: 48, b: 8, want: 6 } },
+    d9: { n: "menu_d9", tx: "rule_d9", c: { plain: true, mx: true, op: "÷", a: 72, b: 9, want: 8 } },
+    d10: { n: "menu_d10", tx: "rule_d10", c: { plain: true, mx: true, op: "÷", a: 70, b: 10, want: 7 } },
+  };
+  function helpOpen(m) {
+    log("help: " + m);
+    var h = HELP[m], c = h.c;
+    $("raTitle").textContent = t(h.n);
+    $("raTx").textContent = isExam(m) ? t(h.tx, EXAM_CARDS, EXAM_MASTER) : t(h.tx);
+    $("raNl").style.display = "none";
+    $("raEq").style.display = c ? "" : "none";
+    $("raEq").innerHTML = c ? cardHtml(c, true) : "";
+    $("raHint").style.display = "none";
+    $("ruleAbout").showModal();
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-help]"), function (b) {
+    b.onclick = function () { helpOpen(b.dataset.help); };
+  });
+  $("raOk").onclick = function () { $("ruleAbout").close(); };
+
+  /* ---------- step 3: drill ---------- */
+  var deck, cardI, card, cardT0, nFast, nOk, nPts, nOut, locked = true;
+
+  /* ---------- „Trening" — the child's mistakes (Lasha 2026-10-27, „1B 2A") ----------
+     Every card answered wrong, or right but slower than its ⚡ time, goes on the list — in every drill and the exam.
+     It leaves after it was answered fast and right on HARD_DAYS different days in a row: a miss or a slow answer
+     starts the count again, a second fast answer on the same day adds nothing. The list's own drill („hard", the
+     round button on home) deals from it. HARD_DAYS 2 (Lasha 2026-10-27: „reduce it to 2" — was 3). */
+  var HARD_DAYS = 2;
+  // the card's key = what the child sees, the empty slots as „▢" (dealExam tells cards apart the same way):
+  // „3 + ▢ = 10" and „▢ + 7 = 10" are two cards
+  function hardKey(c) { return cardHtml(c).replace(/<[^>]*>/g, "").replace(/&nbsp;/g, "▢"); }
+  function today() { var d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+  // good = right and fast
+  function hardNote(c, good) {
+    var k = hardKey(c), e = S.hard[k];
+    if (!good) {
+      if (!e) { S.hard[k] = { c: c, n: 1, s: 0, d: "" }; log("Trening + " + k); }
+      else { e.n++; e.s = 0; e.d = ""; log("Trening: " + k + " again (" + e.n + "×)"); }
+    } else if (e && e.d !== today()) {
+      e.s++; e.d = today();
+      if (e.s >= HARD_DAYS) { delete S.hard[k]; nOut++; log("Trening − " + k + " (" + HARD_DAYS + " days fast)"); }
+      else log("Trening: " + k + " fast, day " + e.s + " / " + HARD_DAYS);
+    } else return;
+    save();
+  }
+  // the round button on home: shown with its count while the list has cards
+  function renderHard() {
+    var n = Object.keys(S.hard).length;
+    $("toHardBox").style.display = n ? "" : "none";
+    $("hardN").textContent = n;
+  }
+  // a round = up to CARDS cards of the list, then shuffled. First in: the cards not yet counted today (a second fast
+  // answer today adds nothing — Lasha 2026-10-27: else „again" deals the same ten while the rest wait), then the rest;
+  // each part the most missed first. Copies: the list keeps its own
+  function dealHard() {
+    var td = today(), es = shuffle(Object.keys(S.hard).map(function (k) { return S.hard[k]; }));
+    es.sort(function (x, y) { return (x.d === td) - (y.d === td) || y.n - x.n; });
+    return shuffle(es.slice(0, CARDS).map(function (e) { return JSON.parse(JSON.stringify(e.c)); }));
+  }
+
+  function shuffle(d) {
+    for (var i = d.length - 1, j, x; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); x = d[i]; d[i] = d[j]; d[j] = x; }
+    return d;
+  }
+  // a round = CARDS cards {op, a, b, want, …}
+  function deal() {
+    if (mode === "hard") return dealHard();
+    if (isExam(mode)) return dealExam();
+    if (MIX[mode]) return dealMix();
+    if (BEST_KEY[mode]) return dealN();
+    return [];
+  }
+  // a × / ÷ card; rem = its „Zapamiętaj" line on the wrong-answer sheet (none: the drill has no rule written yet).
+  // Every digit is typed (no „10" key, ⌫ instead)
+  function xCard(a, b, rem) { return { plain: true, mx: true, op: "×", a: a, b: b, want: a * b, rem: rem, dm: mode }; }
+  function dCard(a, b, rem) { return { plain: true, mx: true, op: "÷", a: a, b: b, want: a / b, rem: rem, dm: mode }; }
+  // a mix: CARDS cards taken from its drills in turn (each drill's own deal), no example twice; every card keeps its
+  // drill's „Zapamiętaj" line and time (dm)
+  function dealMix() {
+    var keep = mode, op = mode.charAt(0), decks = MIX[mode].map(function (n) { mode = op + n; return dealN(); }), out = [], seen = {};
+    mode = keep;
+    for (var i = 0; out.length < CARDS && i < 10; i++) shuffle(decks.slice()).forEach(function (d) {
+      var c = d[i], k = c && c.a + c.op + c.b;
+      if (c && out.length < CARDS && !seen[k]) { seen[k] = 1; out.push(c); }
+    });
+    return shuffle(out);
+  }
+  // one drill per number (Lasha 2026-11-22): „×n" (m0 … m10) = n × 1–10 on either side (n ≤ 1: 2–10), 10 cards of the
+  // pool; „÷n" (d1 … d10) = n·1 … n·10 ÷ n, answers 1–10 (the whole pool, in a new order). The „Zapamiętaj" line = rem_<mode>
+  // when the PACK has it
+  function dealN() {
+    var op = mode.charAt(0), n = +mode.slice(1), rem = PACK.pl["rem_" + mode] ? "rem_" + mode : "", pool = [], seen = {};
+    for (var q = (op === "m" && n <= 1 ? 2 : 1); q <= 10; q++) {
+      if (op === "m") {
+        [[n, q], [q, n]].forEach(function (p) { var k = p[0] + "×" + p[1]; if (!seen[k]) { seen[k] = 1; pool.push(xCard(p[0], p[1], rem)); } });
+      } else pool.push(dCard(n * q, n, rem));
+    }
+    return shuffle(shuffle(pool).slice(0, CARDS));
+  }
+  // the exam: EXAM_CARDS / its drills from each drill's own deal, shuffled together, no card twice. A drill's deal is
+  // read from both halves in turn (halfMix)
+  function halfMix(d) {
+    var h = Math.ceil(d.length / 2), out = [];
+    for (var i = 0; i < h; i++) { out.push(d[i]); if (h + i < d.length) out.push(d[h + i]); }
+    return out;
+  }
+  // a card of an exam: dm = the drill it belongs to (its time, its „Zapamiętaj"): × → the slower of its two numbers' drills
+  function exCard(op, a, b) {
+    var dm = op === "×" ? "m" + (DRILL_MS["m" + a] >= DRILL_MS["m" + b] ? a : b) : "d" + b,
+        c = op === "×" ? xCard(a, b, "") : dCard(a * b, b, "");
+    c.dm = dm; c.rem = PACK.pl["rem_" + dm] ? "rem_" + dm : "";
+    return c;
+  }
+  function range(lo, hi) { for (var r = []; lo <= hi; lo++) r.push(lo); return r; }
+  // op × or ÷; as = the first numbers, bs = the second (÷: bs = the divisor, as = the answer); keep(a, b) filters
+  function exPool(op, as, bs, keep) {
+    var out = [];
+    as.forEach(function (a) { bs.forEach(function (b) { if (!keep || keep(a, b)) out.push(exCard(op, a, b)); }); });
+    return shuffle(out);
+  }
+  function hard3(a, b) { return a >= 3 && a <= 9 && b >= 3 && b <= 9 && !(a === 5 && b === 5); }
+  function dealExam() {
+    var t10 = range(0, 10), t1 = range(1, 10), t49 = range(4, 9), parts;
+    if (mode === "exm") parts = [[exPool("×", t10, t1, hard3), 14], [exPool("×", t10, t1, function (a, b) { return !hard3(a, b); }), 6]];
+    else if (mode === "exd") parts = [[exPool("÷", t1, t1, function (q, b) { return hard3(q, b); }), 14],
+                                     [exPool("÷", t1, t1, function (q, b) { return !hard3(q, b); }), 6]];
+    else if (mode === "exa") parts = [[exPool("×", t10, t1), 10], [exPool("÷", t1, t1), 10]];
+    else parts = [[exPool("×", t49, t49), 10], [exPool("÷", t49, t49), 10]];
+    return shuffle(parts.reduce(function (o, p) { return o.concat(p[0].slice(0, p[1])); }, []));
+  }
+  // the card as the child sees it; open = with the answer filled in; an answer of 10 or more has two slots (tans)
+  function cardHtml(c, open, typed, pale0) {
+    return c.a + " " + c.op + " " + c.b + " = " + (twoSlots(c) ? tans(c.want, open, typed, pale0) : slot(open ? c.want : null));
+  }
+  // a card whose answer is typed digit by digit: a × card's answer of 10 or more
+  function twoSlots(c) { return !!(c.mx && c.want >= 10); }
+  // a two-digit answer's two slots (10–20): open = both digits; typed = the first digit already tapped; pale0 = the
+  // „10" key wrote the ten, a pale „0" waits in the second slot
+  // tail = what is already written after the slots (within 1000's fives: „0")
+  // Ninja-x: one slot per digit of the answer (100 = three)
+  function tans(want, open, typed, pale0, tail) {
+    var w = String(want), ty = typed || "", ans = "";
+    for (var i = 0; i < w.length; i++)
+      ans += open ? slot(w[i]) : i < ty.length ? slot(ty[i]) :
+             pale0 && i === ty.length ? '<span class="slot"><i class="p0">0</i></span>' : slot(null);
+    return '<span class="tans">' + ans + (tail || "") + "</span>";
+  }
+  // the swap hint under a plain addition with the small one first: „2 + 7" → „7 + 2" (Lasha 2026-10-25: the addends
+  // swap). Only in the plain drill — subtraction never swaps, and the exam shows no help at all.
+  // The long drill's hint (the first step, „3 + 2 + 5" → „3 + 2") is not here: it is #dQ.pin's ::after on .fst —
+  // „Przez 10"'s branches (8 → 3 / 5) too. ⚙️ „Podpowiedzi" off (S.hints) = none of them; this drill's box off
+  // (S.hintOff[mode]) = none in this drill. The exam: none, ever (step 5's card carries its hint with it, t100)
+  function hintsOn() { return S.hints && !S.hintOff[mode] && !isExam(mode); }
+  function swapCard(c) {
+    var plainCard = mode === "plain" || (mode === "hard" && !c.long && !c.tw);   // „Trening": a plain drill's card
+    return plainCard && c.plain && c.op === "+" && c.a < c.b;
+  }
+  // the long drill: always the first step, left to right — a „+ − mix" can't start on the right („5 − 1 + 1":
+  // „1 + 1" first → 3, not 5). The easy-pair-first trick is a later rule of its own (Lasha 2026-10-26).
+  // „Przez 10" (+ and −) the same; their mix never pins (no hints, ⚙️ or not).
+  // „Trening": by the card — a long chain or a „przez 10" card gets its hint (its mix's cards too: here it is the help)
+  function pinCard(c) {
+    return mode === "long" || mode === "long20" || mode === "cross" || mode === "crossSub" || mode === "cross100" ||
+           mode === "cross1000" || (mode === "hard" && !!(c.long || c.cross));
+  }
+  // under the card in the same frame: the swap „7 + 2", or step 5's „47 + 20 + 5" (t100 — by the card, so in „Trening" too)
+  function hintHtml(c) {
+    if (!hintsOn()) return "";
+    return swapCard(c) ? '<span class="swh">' + c.b + " + " + c.a + "</span>" : "";
+  }
+  function hintCard(c) { return !isExam(mode) && (pinCard(c) || swapCard(c)); }
+  // the card's hints as the box says — on a new card, and at once when the box is tapped (the sheet's too: „Przez
+  // 10"'s pin)
+  function drawHints() {
+    $("dQ").classList.toggle("pin", pinCard(card) && hintsOn());
+    $("dHint").innerHTML = hintHtml(card);
+    $("dEq").classList.toggle("pin", !!card.cross && hintsOn());
+  }
+  (function buildPad() {
+    var h = "";
+    // six columns: a digit takes two, the bottom row „0 | 10" three each (Lasha 2026-10-26: „split the long key in 2")
+    for (var n = 1; n <= 9; n++) h += '<button class="btn btn-lg text-3xl col-span-2 pd" data-n="' + n + '">' + n + "</button>";
+    // „0" and „10" in every drill; „10" = the number 10, judged at once — in „within 20" too (13 − 3 = 10 in one tap),
+    // except on an answer above 10: there it writes the ten (see answer()). On „10" the child's ninja's head peeks over the corner (#pad10 .nc,
+    // drawn by drillStart: the ninja can change in ⚙️)
+    h += '<button class="btn btn-lg text-3xl col-span-3 pd" data-n="0">0</button>';
+    h += '<button id="pad10" class="btn btn-lg text-3xl col-span-3 relative overflow-visible pd" data-n="10">' +
+         '10<span class="nc"></span></button>';
+    // ⌫ (lucide „delete"), shown by #pad.del: on while the answer has a digit to erase
+    h += '<button id="padDel" class="btn btn-lg pd" disabled><svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" ' +
+         'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+         '<path d="M20 5H9l-7 7 7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z"/><line x1="18" x2="12" y1="9" y2="15"/>' +
+         '<line x1="12" x2="18" y1="9" y2="15"/></svg></button>';
+    $("pad").innerHTML = h;
+    Array.prototype.forEach.call($("pad").children, function (b) {
+      b.onclick = function () { answer(b.dataset.s || +b.dataset.n); };
+    });
+    $("padDel").onclick = erase;
+  })();
+
+  // gone = the card's time already used (after a pause): the bar starts from what is left of it
+  function barRun(gone) {
+    if (calm) return;
+    var b = $("bar"), f = fastMs(), g = Math.min(gone || 0, f);
+    b.style.transition = "none"; b.style.width = (100 - g / f * 100) + "%";
+    void b.offsetWidth;          // commit the start width before the transition starts
+    b.style.transition = "width " + (f - g) + "ms linear"; b.style.width = "0%";
+  }
+  function barStop() {
+    var b = $("bar"), w = getComputedStyle(b).width;
+    b.style.transition = "none"; b.style.width = w;
+  }
+
+  // Entering a drill asks first (Lasha 2026-11-02: „everywhere" — the exams and „Trening" too). „Na punkty" = as ever.
+  // „Bez czasu" (calm) = no bar, no score, no ⚡ — and no record, no ⭐, nothing for the top 10 (⭐ needs the clock).
+  // „Trening": a wrong answer joins it as anywhere; a right one says nothing (no clock to be fast against), so its
+  // cards leave the list only in a round with the clock. The exam stays an exam: no help. Not saved: every entry asks;
+  // „Jeszcze raz" and the pause's „again" keep the round's choice (drillStart with no argument)
+  // „Dużo czasu" (easy; only an exam offers it — Lasha 2026-11-03: „every exam a simple version with a lot of time, the
+  // scores must not mix") = the same cards, EASY_TIMES × the time, points and a record of its own (recKey), no top 10 yet.
+  // The menus' band and 🏆 stay the exam's own. No ⚡, no ⭐ (they mean „known by heart"); „Trening" as in „Bez czasu"
+  var calm = false, easy = false, modeFor = "";
+  function recKey() { return BEST_KEY[mode] + (easy ? "e" : ""); }
+  function modeOpen(m) {
+    var b = S.best[BEST_KEY[m]], ex = isExam(m), e = ex && S.best[BEST_KEY[m] + "e"];
+    modeFor = m;
+    if (m !== "hard" && !isExam(m)) { menuOp = m.charAt(0); S.xSel[menuOp] = m; save(); }   // the result's „back" returns to this drill's own menu
+    $("modeName").textContent = m === "hard" ? t("home_hard") : $(mId(m)).querySelector("[data-t]").textContent;
+    $("modeRec").textContent = m === "hard" ? t("mode_hard") : b && b.pts > 0 ? t("mode_rec", b.pts) : t("mode_new");
+    $("modeEasy").style.display = ex ? "" : "none";
+    $("modeRow").classList.toggle("grid-cols-2", ex);
+    $("modeEasyRec").textContent = e && e.pts > 0 ? t("mode_rec", e.pts) : t("mode_easy_sub");
+    $("modeAsk").showModal();
+    log("entering " + m + ": with the clock or without?");
+  }
+  function modeGo(c, e) { calm = c; easy = !!e; $("modeAsk").close(); drillStart(modeFor); }
+  $("modePts").onclick = function () { modeGo(false); };
+  $("modeEasy").onclick = function () { modeGo(false, true); };
+  $("modeCalm").onclick = function () { modeGo(true); };
+
+  // a round's size and its „memorized" line: the exam has its own
+  function nCards() { return isExam(mode) ? EXAM_CARDS : mode === "hard" ? deck.length : CARDS; }
+  function nMaster() { return isExam(mode) ? EXAM_MASTER : MASTER; }
+  // drillStart("add" | "sub" | "mix" | "plain" | "long" | "exam" | "ten" | "cross" | "crossSub" | "crossMix" | "cmp20" | "long20" | "exam20"); with no argument the
+  // same drill again
+  function drillStart(m) {
+    if (m) mode = m;
+    round++;
+    deck = deal(); cardI = 0; nFast = 0; nOk = 0; nPts = 0; nOut = 0;
+    if (!deck.length) { goHome(); return; }   // „Trening" with the list empty (its „again" after the last one left)
+    $("pad10").querySelector(".nc").innerHTML = ninjaSvg(S.ninja, 40, true);
+    // ⌫ by the round, not by the card: on a mixed round's one-digit card it stays (off), so the keys do not jump
+    $("pad").classList.toggle("del", deck.some(twoTaps) || deck.some(function (c) { return c.mx; }));
+    // the „Podpowiedź" box: only where this round has a card with a hint („Trening": by its cards), ⚙️ „Podpowiedzi" on
+    var hinted = S.hints && deck.some(hintCard);
+    $("dHintBox").style.display = hinted ? "" : "none";
+    $("dHintOn").checked = !S.hintOff[mode];
+    $("drill").classList.toggle("calm", calm);
+    show("drill");
+    nextCard();
+    log("drill " + mode + ": deck " + deck.map(function (c) { return cardHtml(c, true).replace(/<[^>]*>/g, ""); }).join(" · "));
+  }
+  function nextCard() {
+    if (pz) { pz.next = true; return; }   // paused: the card (or the result) comes when the child goes on
+    if (cardI >= nCards()) { finish(); return; }
+    card = deck[cardI]; typed = "";
+    $("padDel").disabled = true;
+    $("dQ").innerHTML = cardHtml(card);
+    $("dQ").classList.remove("xNo");
+    $("pad").classList.toggle("no10", !!card.mx);   // the hard exam's card: every digit typed, no „10" key
+    // the pinned hints (pinCard): #dHint stays (empty) for its height, so the card sits where it does in the plain
+    // drill; „Przez 10"'s mix keeps the same height. The exam none (no card jumps between step 5's and the others)
+    drawHints();
+    $("dHint").style.display = mode === "hard" ? "" : "none";
+    $("dFb").textContent = "";
+    $("dWin").className = "win";
+    $("pad").classList.remove("dim");
+    $("dCount").textContent = (cardI + 1) + " / " + nCards();
+    $("dScore").textContent = nPts;
+    barRun();
+    cardT0 = performance.now();
+    locked = false;
+  }
+  // a two-digit answer: the first tap only fills the first slot, the second one is judged. The „10" key on an answer
+  // above 10 writes the ten (a pale „0" the next digit covers); otherwise it is the number 10 at once
+  var typed = "";
+  function twoTaps(c) { return twoSlots(c); }
+  function drawTyped(pale0) { $("dQ").innerHTML = cardHtml(card, false, typed, pale0); $("padDel").disabled = !typed; }
+  // ⌫: the last digit goes (the „10" key's „1" with its pale „0"), the card's time runs on
+  function erase() {
+    if (locked || !typed) return;
+    typed = typed.slice(0, -1);
+    drawTyped();
+  }
+  function answer(n) {
+    if (locked) return;
+    var two = twoTaps(card);
+    if (two && n === 10 && !typed && card.want > 10) {
+      typed = "1"; drawTyped(true); return;
+    }
+    if (two && n !== 10 && typed.length + 1 < String(card.want).length) { typed += n; drawTyped(); return; }
+    if (two && n !== 10) n = +(typed + n);
+    locked = true;
+    $("padDel").disabled = true;
+    // q = the card as the child saw it, the empty slot as "?" (for the log)
+    var ms = Math.round(performance.now() - cardT0), want = card.want,
+        q = $("dQ").textContent.replace(/\u00a0/g, "?");
+    barStop();
+    if (n === want || !isExam(mode)) $("dQ").innerHTML = cardHtml(card, true);   // the exam never shows the right answer
+    cardI++;
+    if (n === want) {
+      var fast = !calm && !easy && ms <= fastMs(), pts = calm ? 0 : points(ms);
+      nOk++; if (fast) nFast++;
+      if (!calm && !easy) hardNote(card, fast);
+      nPts += pts;
+      sfx("good");
+      $("dFb").innerHTML = calm ? t("fb_ok") : t(fast ? "fb_fast" : "fb_ok") + ' <b class="pop text-warning">+' + pts + "</b>";
+      $("dScore").textContent = nPts;
+      log(q +" → " + n + " ✓ " + (calm ? "(no clock)" : (ms / 1000).toFixed(3) + "s +" + pts + (easy ? " (a lot of time)" : fast ? " ⚡" : " (slow)")));
+      var r = round;
+      setTimeout(function () { if (r === round) nextCard(); }, 700);
+    } else if (isExam(mode)) {
+      // the exam gives no help (Lasha 2026-10-25): no sheet, no right answer — the card shakes in red, then the next one
+      sfx("bad");
+      hardNote(card, false);
+      $("dQ").classList.add("xNo");
+      log(q + " → " + n + " ✗ (wanted " + want + ") · exam: no help");
+      var r = round;
+      setTimeout(function () { if (r === round) nextCard(); }, 900);
+    } else {
+      // wrong: the sheet slides up with the child's number, what to remember and the card solved; „next" waits
+      sfx("bad");
+      hardNote(card, false);
+      $("dWn").textContent = n;
+      $("dTx").style.display = card.mx && card.rem ? "" : "none";
+      if (card.mx) $("dTx").textContent = card.rem ? t(card.rem) : "";
+      $("dEq").innerHTML = cardHtml(card, true);
+      $("pad").classList.add("dim");
+      var w = $("dWin");
+      w.className = "win"; void w.offsetWidth; w.classList.add("on");   // restart the slide-up
+      log(q +" → " + n + " ✗ (wanted " + want + ")");
+    }
+  }
+  // „next" slides the sheet down first; the next card comes when the slide ends. One listener for good — a close
+  // cut short by ✕ (section hidden → animation cancelled) leaves nothing behind; nextCard() resets the sheet.
+  $("dNext").onclick = function () {
+    var w = $("dWin");
+    if (w.classList.contains("on") && !w.classList.contains("off")) w.classList.add("off");
+  };
+  $("dWin").addEventListener("animationend", function (e) {
+    var w = $("dWin");
+    if (e.target !== w || !w.classList.contains("off")) return;
+    nextCard();
+  });
+
+  // The pause (Lasha 2026-10-26): back or ✕ in a drill. pz = { ms: the card's clock so far (-1 = not running: answered,
+  // or the wrong sheet is up), next: a card that came due meanwhile, go: the child's pick }. However the window closes
+  // (a button, back, Esc), its „close" decides: again → the round from card 1 · out → the drill's menu · else go on
+  var pz = null;
+  function pauseOpen() {
+    if (pz) return;
+    pz = { ms: locked ? -1 : performance.now() - cardT0, next: false, go: "" };
+    barStop();
+    $("pauseAsk").showModal();
+    log("pause · card " + (cardI + 1) + " / " + nCards() + (pz.ms < 0 ? "" : " at " + (pz.ms / 1000).toFixed(3) + "s"));
+  }
+  function pauseGo(go) { pz.go = go; $("pauseAsk").close(); }
+  $("dPause").onclick = pauseOpen;
+  $("pauseAgain").onclick = function () { pauseGo("again"); };
+  $("pauseOn").onclick = function () { pauseGo("on"); };
+  $("pauseOut").onclick = function () { pauseGo("out"); };
+  $("pauseAsk").addEventListener("close", function () {
+    var p = pz; pz = null;
+    if (!p) return;
+    log("pause → " + (p.go || "on"));
+    if (p.go === "again") drillStart();
+    else if (p.go === "out") drillUp();
+    else if (p.next) nextCard();
+    else if (p.ms >= 0) { cardT0 = performance.now() - p.ms; barRun(p.ms); }
+  });
+
+  function finish() {
+    if (mode === "hard") { finishHard(); return; }
+    $("resTiles").style.display = $("resAgain").style.display = "";
+    $("resHardList").style.display = "none";
+    if (calm) { finishCalm(); return; }
+    // „Dużo czasu": nFast stays 0, so no ⭐ — its own record, the right answers instead of „needs 19 fast"
+    var key = recKey(), b = S.best[key] || { fast: 0, ok: 0, master: false }, master = nFast >= nMaster();
+    if (nFast > b.fast || (nFast === b.fast && nOk > b.ok)) { b.fast = nFast; b.ok = nOk; }
+    b.master = b.master || master;
+    // the record = the best points of this drill; a first round with points beats a record that had none
+    var prev = b.pts, newRec = nPts > 0 && (prev === undefined || nPts > prev);
+    if (newRec) b.pts = nPts;
+    S.best[key] = b; save();
+    $("resEm").innerHTML = master || easy && nOk >= nMaster() ? ninjaSvg(S.ninja, 110) : "💪";
+    $("resTitle").textContent = master ? t("res_master") : easy ? t("res_ok", nOk, nCards()) : t("res_more", nMaster());
+    $("resFast").textContent = easy ? "" : t("res_fast", nFast, nCards());
+    $("resOk").textContent = easy ? "" : t("res_ok", nOk, nCards());
+    // the „Rekord" tile = the record before this round (none yet → „—"); the new one counts up in „Teraz"
+    $("resRec").textContent = prev === undefined ? "—" : prev;
+    $("resRec").classList.toggle("rStrike", prev !== undefined);
+    $("resNew").style.display = newRec ? "" : "none";   // .tag is unlayered: Tailwind's .hidden would lose to it
+    show("res");
+    resCount(nPts, newRec, prev);
+    if (master) sfx("yes");
+    log("round done: " + nPts + " points" + (newRec ? " (record)" : "") + " · fast " + nFast + " · correct " + nOk +
+        (master ? " · <b>MASTERED</b>" : ""));
+    if (newRec) sync();
+  }
+  // „Bez czasu"'s result: the right answers, nothing else — no tiles, nothing saved
+  function finishCalm() {
+    $("res").classList.remove("rBeat");
+    $("resTiles").style.display = "none";
+    $("resEm").innerHTML = nOk >= nMaster() ? ninjaSvg(S.ninja, 110) : "💪";
+    $("resTitle").textContent = t("res_ok", nOk, nCards());
+    $("resFast").textContent = $("resOk").textContent = "";
+    show("res");
+    log("round done without the clock: correct " + nOk + " / " + nCards());
+  }
+  // „Trening"'s result: no record, no 🏆 (not a contest) — the right answers, how many cards left the list, how many
+  // stay, and the round's cards with their days ●●○ (gold = a day done). The list empty → the ninja, „all trained",
+  // the bell, and no „again"
+  // a card solved, as plain text: „3 + 7 = 10" · „1 + 2 < 7 − 2" (the sign by hand: cardHtml puts a bare „<" in its HTML)
+  function cardText(c) {
+    return cardHtml(c, true).replace(/<[^>]*>/g, "");
+  }
+  function finishHard() {
+    var left = Object.keys(S.hard).length;
+    $("res").classList.remove("rBeat");
+    $("resTiles").style.display = "none";
+    $("resAgain").style.display = left ? "" : "none";
+    $("resEm").innerHTML = left ? "💪" : ninjaSvg(S.ninja, 110);
+    $("resTitle").textContent = left ? t("res_ok", nOk, nCards()) : t("res_hard_done");
+    $("resFast").textContent = calm ? "" : t("res_hard_out", nOut);
+    $("resOk").textContent = left ? t("res_hard_left", left) : "";
+    $("resHardList").innerHTML = deck.map(function (c) {
+      var e = S.hard[hardKey(c)], d = e ? Math.min(e.s, HARD_DAYS) : HARD_DAYS;   // gone from the list = all its days
+      return '<div class="flex justify-between gap-3"><span>' + esc(cardText(c)) + "</span><span>" +
+             '<span class="text-warning">' + "●".repeat(d) + '</span><span class="opacity-25">' + "●".repeat(HARD_DAYS - d) +
+             "</span></span></div>";
+    }).join("");
+    $("resHardList").style.display = "";
+    show("res");
+    if (!left) sfx("yes");
+    log("Trening round done: correct " + nOk + " / " + nCards() + " · left the list " + nOut + " · on it " + left);
+  }
+  // the score counts up from 0 (fast, then slower); when it passes the old record — a first record: when the count
+  // ends — #res gets .rBeat (CSS does the rest) and throwing stars fly out of „Teraz". Leaving the screen stops it.
+  var RES_MS = 1400, RES_WAIT = 300, resTok = 0;
+  var RES_STAR = '<svg viewBox="0 0 100 100"><path d="M50 3 L61 39 L97 50 L61 61 L50 97 L39 61 L3 50 L39 39 Z" fill="currentColor"/></svg>';
+  function resCount(to, newRec, prev) {
+    var tok = ++resTok, el = $("resPts"), t0 = null, done = !newRec;
+    $("res").classList.remove("rBeat");
+    el.textContent = 0;
+    function step(ts) {
+      if (tok !== resTok || current !== "res") return;
+      if (t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / RES_MS), v = Math.round(to * (1 - Math.pow(1 - p, 3)));
+      el.textContent = v;
+      if (!done && (prev === undefined ? p >= 1 : v > prev)) { done = true; $("res").classList.add("rBeat"); resBurst($("resNowBox")); }
+      if (p < 1) requestAnimationFrame(step);
+    }
+    setTimeout(function () { requestAnimationFrame(step); }, RES_WAIT);
+  }
+  function resBurst(host) {
+    var cols = ["text-warning", "text-primary", "text-accent", "text-secondary"];
+    for (var i = 0; i < 12; i++) {
+      var a = i / 12 * Math.PI * 2 + Math.random() * 0.4, d = 70 + Math.random() * 60, sp = document.createElement("span");
+      sp.className = "rBs " + cols[i % 4];
+      sp.style.setProperty("--dx", Math.cos(a) * d + "px");
+      sp.style.setProperty("--dy", Math.sin(a) * d + "px");
+      sp.style.setProperty("--r", (Math.random() * 540 - 270) + "deg");
+      sp.innerHTML = RES_STAR;
+      sp.addEventListener("animationend", function () { this.remove(); });
+      host.appendChild(sp);
+    }
+  }
+  $("resAgain").onclick = function () { drillStart(); };
+  $("resHome").onclick = drillUp;
+
+  load();
+  $("sndToggle").checked = S.sound;
+  $("hintToggle").checked = S.hints;
+  applyTheme();
+  applyLang();
+  drawNinjas();
+  if (!S.ninja) show("pick");
+  else if (!S.name) askName();
+  // one full send per launch: a record made offline last time goes now, and a row the server lost comes back
+  else { show("home"); S.sent = ""; sync(); }
+</script>
+<script>
+  /* ---------- the print sheet (karta pracy): NSHEET.html(o) → a whole A4 document, page 1 = the child's sheet,
+     page 2 = the answers. o = { variant: "cards" | "vcards" | "notebook" | "ninja" (vcards only when canColumn(qs)),
+     qs: [{t, a}] (every ▢ a blank, ◯ = a blank for a sign („1 + 2 ◯ 7 − 2"); a = its answers in order), rule: { name, slogan? }, demo: one example shown solved
+     beside the slogan, answers: false → no page 2, L: the sheet's strings (sh_ keys) }.
+     One sheet always fits ONE A4 page: the font starts by the count and fit() shrinks it until nothing overflows.
+     Print rule: everything black is a border or an SVG stroke — browsers drop CSS backgrounds when printing.
+     Drafted in C:/tmp/ninja-gen/sheet.js (2026-10-25). ---------- */
+  (function (root) {
+    "use strict";
+    /* starting font (pt) by count — fit() only ever shrinks from here */
+    function startPt(n) { return n <= 10 ? 26 : n <= 20 ? 20 : n <= 30 ? 17 : 15; }
+
+    function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    // ◯ = the sign's circle in every look (the notebook too: a sign is not written on a line)
+    function task(t, blank) { return esc(t).replace(/▢/g, blank).replace(/◯/g, RING); }
+    function solved(q) { var i = 0; return esc(q.t).replace(/[▢◯]/g, function () { return "<u>" + esc(q.a[i++]) + "</u>"; }); }
+
+    var BOX = '<span class="bx"></span>', LINE = '<span class="ln"></span>', RING = '<span class="ci"></span>';
+    var SHURIKEN = '<svg viewBox="0 0 100 100"><path d="M50 3 L61 39 L97 50 L61 61 L50 97 L39 61 L3 50 L39 39 Z" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round"/><circle cx="50" cy="50" r="8" fill="none" stroke="#000" stroke-width="4"/></svg>';
+    var STAR = '<svg viewBox="0 0 100 100"><polygon points="50,6 62,38 96,38 69,59 79,93 50,73 21,93 31,59 4,38 38,38" fill="none" stroke="#000" stroke-width="5" stroke-linejoin="round"/></svg>';
+
+    function who(L) {
+      return '<div class="who"><span>' + L.name + '<i></i></span><span>' + L.date + '<i></i></span></div>';
+    }
+    /* grade squares 1–6 (Polish school grades, Lasha 2026-10-25) — the parent ticks one */
+    function grade(L) {
+      return '<div class="grade"><span>' + L.grade + '</span><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b></div>';
+    }
+    function cell(q, i, blank, extra) {
+      return '<div class="c fit' + (extra || "") + '"><span class="n">' + (i + 1) + '</span><span class="ex">' +
+             task(q.t, blank) + '</span></div>';
+    }
+    /* two columns, numbers run down the left column first */
+    function grid(qs, blank) {
+      var rows = Math.ceil(qs.length / 2);
+      return '<div class="grid fit" style="grid-template-rows:repeat(' + rows + ',1fr)">' +
+             qs.map(function (q, i) { return cell(q, i, blank, i >= rows ? " c2" : ""); }).join("") + '</div>';
+    }
+
+    /* column form (Lasha 2026-10-25): only a plain „a ± b = c" with one blank can stand in a column —
+       the step-by-step chains and the „→" pairs cannot */
+    var COL = /^(▢|\d+) ([+−]) (▢|\d+) = (▢|\d+)$/;
+    function canColumn(qs) { return qs.length > 0 && qs.every(function (q) { return COL.test(q.t); }); }
+    /* the numbers stacked, a line under them, the answer written under the line (August vertical sheet) */
+    function vcell(q, i) {
+      var m = COL.exec(q.t), put = function (s) { return s === "▢" ? BOX : s; };
+      return '<div class="vc fit"><span class="n">' + (i + 1) + '</span><div class="st">' +
+             '<div class="a">' + put(m[1]) + '</div><div class="b"><span>' + m[2] + '</span><span>' + put(m[3]) + '</span></div>' +
+             '<div class="r">' + (m[4] === "▢" ? "" : m[4]) + '</div></div></div>';
+    }
+    /* a mixed sheet has no slogan (the child must spot the trick alone) — only the list of rules */
+    function tip(o, L) {
+      if (!o.rule.slogan) return o.rule.sub ? '<p class="sub">' + esc(o.rule.sub) + '</p>' : '';
+      return '<div class="tip"><b>' + esc(o.rule.slogan) + '</b>' +
+             (o.demo ? '<span class="demo">' + L.example + '  ' + solved(o.demo) + '</span>' : '') + '</div>';
+    }
+
+    var BODY = {
+      /* A — every example in its own card · the rule + one solved example on top */
+      cards: function (o, L) {
+        return '<div class="hd"><h1>' + esc(o.rule.name) + '</h1>' + grade(L) + '</div>' + who(L) + tip(o, L) + grid(o.qs, BOX);
+      },
+      /* A↓ — the same cards, the example written in a column, five cards per row */
+      vcards: function (o, L) {
+        return '<div class="hd"><h1>' + esc(o.rule.name) + '</h1>' + grade(L) + '</div>' + who(L) + tip(o, L) +
+               '<div class="grid5 fit" style="grid-template-rows:repeat(' + Math.ceil(o.qs.length / 5) + ',1fr)">' +
+               o.qs.map(vcell).join("") + '</div>';
+      },
+      /* B — a school notebook: lines, no frames, blanks are written on a line */
+      notebook: function (o, L) {
+        return '<div class="top"><h1>' + esc(o.rule.name) + '</h1><em>' + esc(o.rule.slogan || o.rule.sub || "") + '</em>' + grade(L) + '</div>' +
+               who(L) + grid(o.qs, LINE);
+      },
+      /* C — the ninja's test: rounds of 5, a star to colour per clean round, time + score */
+      ninja: function (o, L) {
+        var rounds = [], i, k;
+        for (i = 0; i < o.qs.length; i += 5) {
+          var rows = "";
+          for (k = i; k < Math.min(i + 5, o.qs.length); k++) rows += cell(o.qs[k], k, BOX);
+          rounds.push('<div class="rd fit"><div class="rh"><span>' + L.round + ' ' + (i / 5 + 1) + '</span>' + STAR +
+                      '</div><div class="rows">' + rows + '</div></div>');
+        }
+        /* time + score sit at the bottom: they are filled in when the test is over */
+        return '<div class="top">' + SHURIKEN + '<h1>' + esc(o.rule.name) + '</h1>' + grade(L) + '</div>' +
+               who(L) +
+               '<div class="rounds fit" style="grid-template-rows:repeat(' + Math.ceil(rounds.length / 2) + ',1fr)">' +
+               rounds.join("") + '</div>' +
+               '<div class="foot"><span class="hint">' + STAR + L.star + '</span><div class="score">' +
+               '<span>' + L.time + '<i></i></span><span>' + L.right + '<i></i>/ ' + o.qs.length + '</span></div></div>';
+      }
+    };
+
+    function answers(o, L) {
+      var multi = o.qs.some(function (q) { return q.a.length > 1; });
+      return '<div class="pg pb"><h1>' + L.answers + ' · ' + esc(o.rule.name) + '</h1>' +
+             '<div class="keys" style="grid-template-columns:repeat(' + (multi ? 3 : 5) + ',1fr)">' +
+             o.qs.map(function (q, i) { return '<div><span class="n">' + (i + 1) + '.</span> <b>' + esc(q.a.join(" · ")) + '</b></div>'; }).join("") +
+             '</div></div>';
+    }
+
+    var CSS = [
+      '@page { size: A4 portrait; margin: 10mm; }',
+      '* { box-sizing: border-box; }',
+      'html, body { margin: 0; color: #000; background: #fff; font-family: "Segoe UI", Arial, sans-serif; }',
+      '.pg { width: 190mm; }',
+      '.p1 { height: 274mm; display: flex; flex-direction: column; }',
+      '@media screen { body { background: #d6d6d6; padding: 8mm 0; }',
+      '  .pg { width: 210mm; min-height: 297mm; padding: 10mm; margin: 0 auto 8mm; background: #fff; box-shadow: 0 1px 8px rgba(0,0,0,.3); } }',
+      /* bare: the app's print screen shows page 1 in its own preview box (no scrollbars) and prints the whole document */
+      'html.bare body { background: #fff; padding: 0; } html.bare .pg { margin: 0; box-shadow: none; }',
+      '@media screen { html.bare { overflow: hidden; } }',
+      '@media print { .pb { break-before: page; } }',
+      'h1 { font-size: 18pt; margin: 0; font-weight: 700; }',
+      '.who { display: flex; gap: 10mm; font-size: 10pt; margin: 3mm 0 4mm; }',
+      '.who span { display: flex; flex: 1; gap: 2mm; align-items: flex-end; } .who span:last-child { flex: .55; }',
+      '.who i { flex: 1; height: 1em; border-bottom: 1.4px solid #000; }',
+      '.hd { display: flex; align-items: center; gap: 5mm; } .hd h1 { flex: 1; }',
+      '.grade { display: flex; align-items: center; gap: 1.2mm; flex: none; font-size: 9pt; } .grade span { margin-right: 1mm; }',
+      '.grade b { display: flex; align-items: center; justify-content: center; width: 7mm; height: 7mm; font-size: 10pt; font-weight: 400;',
+      '           border: 1.4px solid #000; border-radius: 1mm; }',
+      '.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column;',
+      '        column-gap: 8mm; font-size: var(--f); font-variant-numeric: tabular-nums; }',
+      '.c { display: flex; align-items: center; gap: .45em; min-width: 0; overflow: hidden; }',
+      '.n { font-size: 9pt; color: #555; min-width: 6mm; text-align: right; flex: none; }',
+      '.ex { white-space: pre; }',
+      '.bx { display: inline-block; width: 1.75em; height: 1.3em; border: 1.6px solid #000; border-radius: .18em; vertical-align: -.32em; }',
+      '.ln { display: inline-block; width: 2.1em; height: 1em; border-bottom: 1.6px solid #000; vertical-align: -.12em; }',
+      '.ci { display: inline-block; width: 1.3em; height: 1.3em; border: 1.6px solid #000; border-radius: 50%; vertical-align: -.32em; }',
+      /* A · cards */
+      '.v-cards .tip { border: 2px solid #000; border-radius: 3mm; padding: 2.5mm 4mm; margin-bottom: 4mm;',
+      '               display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2mm 6mm; }',
+      '.v-cards .tip b { font-size: 13pt; }',
+      '.v-cards .demo { font-size: 12pt; white-space: pre; font-variant-numeric: tabular-nums; }',
+      '.v-cards .demo u { text-decoration: none; font-weight: 700; border-bottom: 1.5px solid #000; padding: 0 .12em; }',
+      '.v-cards .grid { row-gap: 2.5mm; }',
+      '.sub { margin: -1mm 0 4mm; font-size: 10pt; color: #333; }',
+      '.v-cards .c { align-self: center; border: 1.3px solid #777; border-radius: 2.5mm; padding: .35em .6em; }',
+      /* A↓ · cards in columns */
+      '.grid5 { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2.5mm 3mm;',
+      '         font-size: var(--f); font-variant-numeric: tabular-nums; }',
+      '.vc { position: relative; align-self: center; display: flex; justify-content: center; overflow: hidden;',
+      '      border: 1.3px solid #777; border-radius: 2.5mm; padding: .3em .4em .15em; }',
+      '.vc .n { position: absolute; top: .8mm; left: 1.5mm; min-width: 0; text-align: left; }',
+      '.st { width: 3.6em; line-height: 1.35; } .st .a, .st .r { text-align: right; padding-right: .1em; }',
+      '.st .b { display: flex; justify-content: space-between; padding: 0 .1em .1em 0; border-bottom: 2px solid #000; }',
+      '.st .r { height: 1.5em; } .st .bx { vertical-align: middle; height: 1.15em; }',
+      /* B · notebook */
+      '.v-note .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 1mm 5mm; border-bottom: 2px solid #000; padding-bottom: 2mm; }',
+      '.v-note .top em { font-size: 11pt; color: #333; } .v-note .top .grade { margin-left: auto; align-self: center; }',
+      '.v-note .grid { column-gap: 0; }',
+      '.v-note .c { align-items: flex-end; border-bottom: 1px dotted #777; padding: 0 3mm .3em 0; }',
+      '.v-note .c.c2 { border-left: 1px solid #000; padding-left: 4mm; }',
+      /* C · ninja */
+      '.v-ninja .top { display: flex; align-items: center; gap: 3mm; }',
+      '.v-ninja .top > svg { width: 12mm; height: 12mm; flex: none; } .v-ninja .top h1 { flex: 1; }',
+      '.v-ninja .score { display: flex; gap: 3mm; font-size: 10pt; }',
+      '.v-ninja .score span { display: flex; gap: 1.5mm; align-items: flex-end; border: 1.8px solid #000; border-radius: 2mm; padding: 1.5mm 2.5mm; }',
+      '.v-ninja .score i { display: inline-block; width: 12mm; height: 1em; border-bottom: 1.2px solid #000; }',
+      '.rounds { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4mm 5mm;',
+      '          font-size: var(--f); font-variant-numeric: tabular-nums; }',
+      '.rd { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border: 1.8px solid #000; border-radius: 3mm; padding: 1.5mm 3mm 2mm; }',
+      '.rh { display: flex; justify-content: space-between; align-items: center; font-size: 10pt; font-weight: 700;',
+      '      border-bottom: 1px solid #000; padding-bottom: 1mm; }',
+      '.rh svg { width: 7mm; height: 7mm; }',
+      '.rows { flex: 1; display: flex; flex-direction: column; justify-content: space-around; }',
+      '.foot { display: flex; align-items: center; justify-content: space-between; gap: 4mm; margin: 2.5mm 0 0; font-size: 10pt; }',
+      '.foot .hint { display: flex; align-items: center; gap: 2mm; } .foot svg { width: 5mm; height: 5mm; }',
+      /* page 2 · answers */
+      '.keys { display: grid; row-gap: 2.5mm; column-gap: 4mm; margin-top: 5mm; font-size: 12pt; font-variant-numeric: tabular-nums; }'
+    ].join("\n");
+
+    /* shrink until nothing marked .fit overflows (width: a too-long example · height: the page).
+       Measured at 100 %; then a screen narrower than A4 (a phone) sees the pages scaled down — screen only,
+       print always gets the real size */
+    var FIT = '(function(){var p=document.querySelector(".p1"),h=document.documentElement;' +
+      'function over(){var e=p.querySelectorAll(".fit");for(var i=0;i<e.length;i++)' +
+      'if(e[i].scrollHeight>e[i].clientHeight+1||e[i].scrollWidth>e[i].clientWidth+1)return true;return false;}' +
+      'function fit(){h.style.setProperty("--z",1);var f=+p.getAttribute("data-f");p.style.setProperty("--f",f+"pt");' +
+      'while(f>8&&over()){f-=.5;p.style.setProperty("--f",f+"pt");}' +
+      'h.style.setProperty("--z",Math.min(1,(innerWidth-16)/p.parentNode.offsetWidth));}' +
+      'fit();if(document.fonts)document.fonts.ready.then(fit);addEventListener("resize",fit);})();';
+
+    var VCLASS = { cards: "v-cards", vcards: "v-cards", notebook: "v-note", ninja: "v-ninja" };
+
+    function html(o) {
+      var L = o.L;
+      if (o.variant === "vcards" && !canColumn(o.qs)) o.variant = "cards";
+      return '<!DOCTYPE html><html lang="pl" class="bare"><head><meta charset="utf-8"><title>' + esc(o.rule.name) +
+        '</title><style>' + CSS + '</style></head><body>' +
+        '<div class="pg"><div class="p1 ' + VCLASS[o.variant] + '" data-f="' + startPt(o.qs.length) + '">' +
+        BODY[o.variant](o, L) + '</div></div>' +
+        (o.answers === false ? '' : answers(o, L)) +
+        '<script>' + FIT + '<\/script></body></html>';
+    }
+    root.NSHEET = { html: html, canColumn: canColumn };
+  })(window);
+
+  /* ---------- the parent's print screen — 🖨️ in the menu (Lasha 2026-10-25 picked layout C in
+     C:/tmp/ninja-gen/print-view.html + an „answers on page 2" switch). The sheet takes whatever room is left (as wide
+     as the screen or as tall as the space); under it the choices as small dropdowns. Every change redraws the sheet.
+     Drafted as C:/tmp/ninja-gen/print.html?v=c + pcore.js; that logic is checked by node C:/tmp/_menu-chk.cjs.
+     Own scope on purpose: the app already has deal() and shuffle(). ---------- */
+  (function () {
+    "use strict";
+    // 24 = the app's exam, 50 = the most on one A4 page (Lasha 2026-10-26, after seeing print50.tmp.html)
+    var COUNTS = [10, 20, 24, 30, 40, 50], LOOKS = ["cards", "vcards", "notebook", "ninja"];
+    // drill = an index into modes(); it opens on the exam, 24 examples = the exam's size. answers: print page 2
+    // tp: the menu it was opened from (its own drills, TOPIC). ×/÷ on paper: not yet (no 🖨️ in „Mnożenie" so far)
+    var TOPIC = { m: { name: "home_go_x", ms: MODES_OF.m, exam: MODES_OF.m[0] }, d: { name: "home_go_d", ms: MODES_OF.d, exam: MODES_OF.d[0] } };
+    var pr = { tp: "", sel: {}, n: 24, variant: "cards", answers: true, qs: null, demo: null };
+
+    function mix(d) {
+      for (var i = d.length - 1, j, x; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); x = d[i]; d[i] = d[j]; d[j] = x; }
+      return d;
+    }
+
+    // the menu's drills (MENU: add · sub · mix · plain · cmp · long · exam). The exam on paper = the app's exam: the six
+    // practice drills together, no rule box (Lasha 2026-10-25: „the printout should match the exam"); the screen opens on
+    // it. „Within 20" the same: its menu (MENU20, deal20 — „< = >" too, Lasha 2026-10-27 „3A"), its exam = the app's
+    // (EXAM20), opens on it. The twins the same (MENU_TW, dealTw)
+    function modes() { return TOPIC[pr.tp].ms; }
+    // the drills ticked on the sheet, in the menu's order (one → its rule on top; several → mixed, no rule)
+    function chosen() { return modes().filter(function (m) { return pr.sel[m]; }); }
+    // a drill's name key: „menu_" + mode, except where HELP holds another („crossSub" → „menu_cross_sub")
+    function nameKey(m) { return HELP[m] ? HELP[m].n : "menu_" + m; }
+    // one drill on paper = its whole pool (the same as dealN: ×n = n × 1–10 on either side, ÷n = n·1 … n·10 ÷ n);
+    // blank = the answer. Each example knows its drill (m)
+    function poolOf(m) {
+      var op = m.charAt(0), k = +m.slice(1), pool = [], seen = {}, q;
+      for (q = (op === "m" && k <= 1 ? 2 : 1); q <= 10; q++) {
+        if (op === "m") [[k, q], [q, k]].forEach(function (p) {
+          var key = p[0] + "×" + p[1];
+          if (!seen[key]) { seen[key] = 1; pool.push({ t: key.replace("×", " × ") + " = ▢", a: [p[0] * p[1]], m: m }); }
+        });
+        else pool.push({ t: k * q + " ÷ " + k + " = ▢", a: [q], m: m });
+      }
+      return pool;
+    }
+    // n examples from the ticked drills: the union of their pools (an example two drills share — 6 × 7 — once), in a new
+    // order; longer than the pool (up to 50) = the pool again. Never the same example twice in a row, and (mixed) the
+    // next one from another drill when there is one
+    function dealSheet(n) {
+      var pool = [], seen = {}, out = [], last = null;
+      chosen().forEach(function (m) { poolOf(m).forEach(function (c) { if (!seen[c.t]) { seen[c.t] = 1; pool.push(c); } }); });
+      while (out.length < n) {
+        var round = mix(pool.slice());
+        while (round.length && out.length < n) {
+          var i = 0;
+          if (last) {
+            for (i = 0; i < round.length && (round[i].t === last.t || round[i].m === last.m); i++);
+            if (i === round.length) for (i = 0; i < round.length && round[i].t === last.t; i++);
+            if (i === round.length) i = 0;
+          }
+          last = round.splice(i, 1)[0]; out.push(last);
+        }
+      }
+      return out;
+    }
+    // the rule box („Dwóch przyjaciół…" + one solved example) only when every drill on the sheet is a friends drill
+    // the drill's rule (the same text as its „?" in the app); the sheet shows it above the examples
+    function slogan() { var ms = chosen(), h = ms.length === 1 && HELP[ms[0]]; return h ? t(h.tx) : ""; }
+    // the sheet's title: „×7" · „×6, ×7" · a run of four or more „×2–×5"
+    function drillsName() {
+      var ms = chosen(), all = modes(), idx = ms.map(function (m) { return all.indexOf(m); }), run = idx[idx.length - 1] - idx[0] === ms.length - 1;
+      return ms.length > 3 && run ? t(nameKey(ms[0])) + "–" + t(nameKey(ms[ms.length - 1])) : ms.map(function (m) { return t(nameKey(m)); }).join(", ");
+    }
+    function fresh() {
+      pr.qs = dealSheet(pr.n);
+      pr.demo = null;
+      if (pr.variant === "vcards" && !NSHEET.canColumn(pr.qs)) pr.variant = "cards";
+    }
+
+    // one dropdown per choice, its label inside; the drill gets the full width (its names are long)
+    function select(key, label, cur, items) {
+      return '<label class="select select-sm w-full' + (key === "drill" ? " col-span-2" : "") + '">' +
+        '<span class="label text-xs">' + label + '</span><select data-k="' + key + '">' +
+        items.map(function (it) {
+          return '<option value="' + it[0] + '"' + (String(it[0]) === String(cur) ? " selected" : "") +
+                 (it[2] ? " disabled" : "") + '>' + it[1] + '</option>';
+        }).join("") + '</select></label>';
+    }
+    function render() {
+      var col = NSHEET.canColumn(pr.qs);
+      $("prOpts").innerHTML =
+        '<div class="col-span-2 flex flex-wrap items-center gap-1"><span class="text-xs opacity-60 pr-1">' + t("prn_drill") + '</span>' +
+        '<button data-all="1" class="btn btn-xs ' + (chosen().length === modes().length ? "btn-primary" : "btn-outline") + '">' + t("prn_all") + '</button>' +
+        modes().map(function (m) {
+          return '<button data-m="' + m + '" class="btn btn-xs ' + (pr.sel[m] ? "btn-primary" : "btn-outline") + '">' + t(nameKey(m)) + '</button>';
+        }).join("") + '</div>' +
+        select("n", t("prn_count"), pr.n, COUNTS.map(function (n) { return [n, n]; })) +
+        select("variant", t("prn_look"), pr.variant, LOOKS.map(function (v) { return [v, t("prn_look_" + v), v === "vcards" && !col]; })) +
+        // drawn like the dropdowns by hand — daisyUI's .input stretches any <input> inside it (the toggle became a bar)
+        '<label class="col-span-2 flex items-center gap-3 h-8 px-3 border border-base-content/20 cursor-pointer" style="border-radius:var(--radius-field)">' +
+        '<span class="text-xs opacity-60 pr-3 self-stretch flex items-center border-r border-base-content/20">' + t("prn_answers") + '</span>' +
+        '<span class="grow text-sm">' + t("prn_answers_on") + '</span>' +
+        '<input id="prAns" type="checkbox" class="toggle toggle-sm toggle-primary"' + (pr.answers ? " checked" : "") + '></label>';
+      Array.prototype.forEach.call($("prOpts").querySelectorAll("[data-m]"), function (b) {
+        b.onclick = function () {
+          if (pr.sel[b.dataset.m] && chosen().length === 1) return;        // one always stays ticked
+          if (pr.sel[b.dataset.m]) delete pr.sel[b.dataset.m]; else pr.sel[b.dataset.m] = 1;
+          log("print: drills → " + chosen().join(" ")); fresh(); render();
+        };
+      });
+      $("prOpts").querySelector("[data-all]").onclick = function () {
+        modes().forEach(function (m) { pr.sel[m] = 1; });
+        log("print: drills → all"); fresh(); render();
+      };
+      Array.prototype.forEach.call($("prOpts").querySelectorAll("select"), function (el) {
+        el.onchange = function () {
+          var k = el.dataset.k, v = el.value;
+          pr[k] = k === "variant" ? v : +v;
+          if (k !== "variant") fresh();               // a new look keeps the same examples; anything else deals anew
+          log("print: " + k + " → " + v); render();
+        };
+      });
+      $("prAns").onchange = function () { pr.answers = this.checked; log("print: answers → " + (pr.answers ? "on" : "off")); render(); };
+      writeSheet();
+    }
+    function writeSheet() {
+      var name = t(TOPIC[pr.tp].name) + " · " + drillsName(), s = slogan();
+      var L = { name: t("sh_name"), date: t("sh_date"), grade: t("sh_grade"), time: t("sh_time"), right: t("sh_right"),
+                answers: t("sh_answers"), example: t("sh_example"), round: t("sh_round"), star: t("sh_star") };
+      var doc = $("prSheet").contentWindow.document;
+      doc.open();
+      doc.write(NSHEET.html({ variant: pr.variant, qs: pr.qs, demo: pr.demo, answers: pr.answers, L: L,
+                              rule: s ? { name: name, slogan: s } : { name: name } }));
+      doc.close();
+    }
+    // the sheet takes whatever room is left: as wide as the screen, or as tall as the space, whichever runs out first
+    function fitPreview() {
+      var box = $("prBox"), pv = $("prPv"),
+          w = Math.max(60, Math.floor(Math.min(box.clientWidth - 24, (box.clientHeight - 12) * 210 / 297)));
+      pv.style.width = w + "px"; pv.style.height = Math.round(w * 297 / 210) + "px";
+      $("prSheet").style.transform = "scale(" + (w / 794) + ")";
+    }
+    new ResizeObserver(fitPreview).observe($("prBox"));
+
+    // shown BEFORE the sheet is written: its fit() cannot measure a hidden page
+    // from the other menu than last time: its own drill list, so the choice starts over (its exam)
+    function open(tp) {
+      if (pr.tp !== tp) { pr.tp = tp; pr.sel = {}; pr.sel[TOPIC[tp].exam] = 1; }
+      prFrom = tp;
+      $("prTopic").dataset.t = TOPIC[tp].name; $("prTopic").textContent = t($("prTopic").dataset.t);
+      show("print"); fresh(); render(); fitPreview(); log("print: open (" + tp + ")");
+    }
+    $("prBack").onclick = function () { goMenuOf(pr.tp); };
+    $("menuXPr").onclick = function () { open(menuOp); };
+    $("prAgain").onclick = function () { fresh(); render(); log("print: new examples"); };
+    $("prGo").onclick = function () { log("print: → printer"); $("prSheet").contentWindow.print(); };
+  })();
+  // the offline copy (sw.js) — only over http(s): sim.html opens the app as a file
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# server (shared with ninja-10, lives in its own repo/Cloudflare)
+server/
+wrangler.toml
+.wrangler/
+_redirects
+.assetsignore
+# local notes
+dev-log.md
+UI-KIT.md
+# private files
+*.private.*
+.personal/
+lasha-profile.md
