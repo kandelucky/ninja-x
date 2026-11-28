@@ -368,6 +368,8 @@
       <div>
         <h2 class="text-lg font-bold text-center mb-2" data-t="home_exams"></h2>
         <div id="homeEx" class="grid grid-cols-2 gap-3"></div>
+        <!-- the exams' top 10 (Lasha picked „B" in top-exam.tmp.html, 2026-11-28): one button, the list opens with a tab per exam -->
+        <button id="homeTop" class="btn btn-primary btn-block mt-3 text-lg" data-t="home_top"></button>
       </div>
     </section>
 
@@ -400,6 +402,8 @@
         <button id="topQuit" class="btn btn-ghost btn-sm text-xl">✕</button>
         <h2 id="topTitle" class="text-2xl font-bold"></h2>
       </div>
+      <!-- opened from home („🏆 Ranking"): one tab per exam; from a drill's menu: hidden -->
+      <div id="topTabs" class="grid grid-cols-2 gap-2"></div>
       <p id="topMsg" class="text-center text-lg opacity-70"></p>
       <div id="topList" class="flex flex-col gap-2 overflow-y-auto"></div>
       <p id="topMe" class="text-center text-lg font-bold"></p>
@@ -670,6 +674,7 @@
     pl: {
       home_go_x: "Mnożenie",
       home_exams: "Egzaminy",
+      home_top: "🏆 Ranking",
       menu_exm: "Egzamin ×", menu_exd: "Egzamin ÷", menu_exa: "Mistrz", menu_exb: "Wielki Mistrz",
       home_go_d: "Dzielenie",
       x_go: "Zacznij ▶︎",
@@ -1402,10 +1407,20 @@
   // a 🏆 in a menu: m = "practice" | "exam" | "practice20" | "exam20" | "examTw" | "practice100" | "exam100" (TOP_KEY). The child's own fresh record
   // is sent first. topFrom = the menu it was opened from — ✕, „Wróć" and the phone's back return there (topUp)
   var topReq = 0, topFrom = "menuX";
-  function topUp() { goMenuOf(topFrom); }
+  function topUp() { if (topFrom === "home") goHome(); else goMenuOf(topFrom); }
+  // from home („🏆 Ranking") the list gets a tab per exam (m = the open one); a tab keeps topFrom = "home"
   function openTop(m) {
     var key = TOP_KEY[m], req = ++topReq;
-    topFrom = current;
+    if (current !== "top") topFrom = current;
+    var tabs = topFrom === "home";
+    $("topTabs").style.display = tabs ? "" : "none";
+    $("topTabs").innerHTML = tabs ? EXAMS.map(function (e) {
+      return '<button class="btn btn-sm ' + (e === m ? "btn-primary" : "btn-ghost bg-base-200") + '" data-ex="' + e + '">' +
+        esc(t("menu_" + e)) + "</button>";
+    }).join("") : "";
+    Array.prototype.forEach.call($("topTabs").querySelectorAll("[data-ex]"), function (b) {
+      b.onclick = function () { openTop(b.dataset.ex); };
+    });
     $("topTitle").textContent = t("top_title", t("menu_" + m));
     $("topList").innerHTML = ""; $("topMe").textContent = ""; $("topMsg").textContent = t("top_load");
     show("top");
@@ -1439,6 +1454,7 @@
     b.onclick = function () { openTop(b.dataset.top); };
   });
   $("topBack").onclick = $("topQuit").onclick = topUp;
+  $("homeTop").onclick = function () { openTop(EXAMS[0]); };
 
   /* ---------- a drill's „?" (both menus) ---------- */
   // Lasha 2026-10-26: the two „?" on home were too few and in the wrong place — every drill and both exams get their
